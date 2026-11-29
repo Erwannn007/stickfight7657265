@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stick Fight — Planche d'animations</title>
+  <style>
+    body { margin: 0; background: #151a26; color: #e8ecf5; font: 12px -apple-system, system-ui, sans-serif; }
+    header { position: sticky; top: 0; z-index: 1; display: flex; gap: 12px; align-items: center; padding: 8px 12px; background: #1d2333; border-bottom: 1px solid #2e3650; }
+    select, input { background: #151a26; color: inherit; border: 1px solid #2e3650; border-radius: 6px; padding: 4px 6px; }
+    .row { display: flex; align-items: center; border-bottom: 1px solid #222a3d; }
+    .row h3 { width: 150px; flex: none; margin: 0; padding: 0 10px; font-size: 11px; font-weight: 600; word-break: break-all; }
+    canvas { display: block; }
+  </style>
+  <script type="module" src="./js/tools/sheet.js"></script>
+</head>
+<body>
+  <header>
+    <strong>Planche d'animations</strong>
+    <label>Perso <select id="character"></select></label>
+    <label>Arme <select id="weapon"><option value="">aucune</option></select></label>
+    <label>Images par clip <input id="frames" type="number" min="4" max="16" value="10"></label>
+    <label>Filtre <input id="filter" placeholder="ex. move:, run, hurt"></label>
+  </header>
+  <main id="rows"></main>
+</body>
+</html>

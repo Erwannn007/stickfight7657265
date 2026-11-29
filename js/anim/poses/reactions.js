@@ -79,9 +79,9 @@ export default {
     lFt: -0.2, lFs: -0.8, lBt: -0.4, lBs: -1.0,
   },
   getup_sit: {
-    rot: -0.9, lean: 0.4,
-    aFu: -0.6, aFf: -0.3, aBu: 0.8, aBf: 1.2,
-    lFt: 1.3, lFs: 0.2, lBt: 1.0, lBs: -0.4,
+    rot: 0, lean: -0.3, head: 0.2,
+    aFu: 0.9, aFf: 1.5, aBu: -0.6, aBf: -0.25,
+    lFt: 1.55, lFs: 1.55, lBt: 2.3, lBs: 0.84,
   },
   getup_push: {
     rot: 0.8, lean: 0.3, head: -0.4,

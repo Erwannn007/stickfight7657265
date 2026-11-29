@@ -43,6 +43,8 @@ export class FighterBrain {
     this.blockDir = 0;
     this.plan = null;
     this.techAt = null;
+    this.climbing = false;
+    this.climbDir = 0;
     this.orders = null; // { target, side, mode, role } fournis par l'équipe
     this.memory = new Map();
   }
@@ -134,8 +136,10 @@ export class FighterBrain {
   #pickTarget(enemies) {
     const t = this.orders?.target;
     if (t && t.alive && enemies.includes(t)) return t;
+    // La plus proche, une cible sur un autre étage compte comme plus loin.
+    const cost = (e) => Math.abs(e.x - this.f.x) + Math.abs(e.y - this.f.y) * 1.5;
     let best = enemies[0];
-    for (const e of enemies) if (Math.abs(e.x - this.f.x) < Math.abs(best.x - this.f.x)) best = e;
+    for (const e of enemies) if (cost(e) < cost(best)) best = e;
     return best;
   }
 
@@ -196,6 +200,7 @@ export class FighterBrain {
     if (e.state !== 'attack' || !a || a.hasHit || e.attackProgress >= a.move.active[1]) return null;
     const d = Math.abs(e.x - f.x);
     if (d > a.move.range[1] + 25 || Math.sign(f.x - e.x) !== e.facing) return null;
+    if (Math.abs(e.y - f.y) > 40) return null; // coup porté à un autre étage
     return { e, move: a.move, timeToHit: Math.max(0, (a.move.active[0] - e.attackProgress) * a.move.duration) };
   }
 
@@ -289,13 +294,25 @@ export class FighterBrain {
         return;
       }
     }
-    // En l'air : coup aérien en arrivant sur la cible.
+    // En l'air : coup aérien en arrivant sur la cible, double saut pour atteindre un étage.
     if (!f.onGround) {
-      if (f.state === 'air' && dist < 58 && f.vy > -200 && Math.random() < 0.8) i.attack = pickOne(ms.air);
-      i.move = dir;
+      const dy = target.y - f.y;
+      if (f.state === 'air' && dist < 58 && Math.abs(dy) < 50 && f.vy > -200 && Math.random() < 0.8) i.attack = pickOne(ms.air);
+      if (f.state === 'air' && dy < -30 && f.vy > -80 && f.airJumps > 0 && this.climbing) i.jump = true;
+      if (this.climbing) {
+        i.move = this.climbDir;
+      } else {
+        // On ne s'oriente vers la cible que si la chute reste au-dessus d'un sol sûr.
+        const fl = world.terrain.floorBelow(f.x + dir * 30, f.y);
+        i.move = fl && !fl.hazard ? dir : 0;
+      }
       return;
     }
+    this.climbing = false;
     if (!f.actionable) return;
+
+    // Cible sur un autre étage : on monte ou on descend la rejoindre.
+    if (target.onGround && Math.abs(target.y - f.y) > 28) return this.#changeLevel(world, target);
 
     // Cible au sol : on se place pour frapper pile à la relève.
     if (target.state === 'knockdown' || target.state === 'getup') return this.#wakeUp(target, dist, dir);
@@ -410,7 +427,10 @@ export class FighterBrain {
       if (!inRange(m, dist)) continue;
       let s = ai.aggression * (m.weight ?? 1);
       if (open) s *= 1 + 3 * ai.punishSkill * Math.min(2, 0.12 / startup(m));
-      if (blocking) s *= 0.35;
+      // Coup lent : réservé aux ouvertures, ou pour briser une garde.
+      const slow = startup(m) > 0.22;
+      if (slow && !open && !blocking) s *= 0.35;
+      if (blocking) s *= slow && m.guardDamage >= 40 ? 1.5 : 0.35;
       if (airborne) s *= m.reaction === 'launch' ? 1 + 3 * ai.antiAir : 0.4;
       if (mode === 'press') s *= 1.3;
       if (mode === 'defend') s *= open ? 1.2 : 0.6;
@@ -440,6 +460,60 @@ export class FighterBrain {
     options.push({ id: null, s: wait });
     const pick = weightedPick(options, (o) => o.s);
     return pick.id ? pick : null;
+  }
+
+  /**
+   * Changer d'étage pour rejoindre la cible :
+   *  - plus haut : se placer sous la plateforme (ou contre le bloc) et sauter,
+   *    double saut si c'est trop haut ;
+   *  - plus bas : se laisser tomber d'une plateforme, ou descendre du rebord.
+   */
+  #changeLevel(world, target) {
+    const { f } = this;
+    const i = f.input;
+    const toTarget = Math.sign(target.x - f.x) || f.facing;
+    this.plan = null;
+    i.attack = null;
+
+    if (target.y < f.y) {
+      const floor = target.floor;
+      if (!floor) { i.move = toTarget; return; }
+      // Point de la plateforme le plus proche, un peu à l'intérieur.
+      const spot = Math.min(Math.max(f.x, floor.x1 + 12), floor.x2 - 12);
+      const dx = spot - f.x;
+      const close = floor.oneWay ? Math.abs(dx) < 18 : Math.abs(dx) < 36;
+      this.climbing = true;
+      this.climbDir = Math.sign(dx) || toTarget;
+      i.face = this.climbDir;
+      if (close) {
+        i.jump = true;
+        i.move = this.climbDir * (floor.oneWay ? 0.4 : 1);
+        i.run = false;
+      } else {
+        i.move = Math.sign(dx);
+        i.run = Math.abs(dx) > 120;
+      }
+    } else if (f.floor?.oneWay) {
+      // On ne se laisse tomber qu'au-dessus d'un sol sûr ; sinon on longe la plateforme.
+      const T = world.terrain;
+      const safeUnder = (x) => {
+        const below = T.floorBelow(x, f.y + 2);
+        return below && !below.hazard && x > below.x1 + 14 && x < below.x2 - 14;
+      };
+      if (safeUnder(f.x)) {
+        i.drop = true;
+        i.move = 0;
+      } else {
+        const ahead = f.x + toTarget * 20;
+        i.move = ahead > f.floor.x1 + 6 && ahead < f.floor.x2 - 6 ? toTarget : -toTarget;
+        i.run = false;
+      }
+    } else {
+      // Descendre du rebord du côté de la cible.
+      i.move = toTarget;
+      i.run = false;
+    }
+    this.#navigate(world, target);
   }
 
   /** Attaque « à la relève » : le coup touche pile quand l'invulnérabilité s'arrête. */

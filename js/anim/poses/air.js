@@ -26,15 +26,16 @@ export default {
     aFu: 1.9, aFf: 2.6, aBu: 1.1, aBf: 2.2,
     lFt: 0.85, lFs: 0.05, lBt: 0.2, lBs: -0.6,
   },
+  // Chute : jambes décalées prêtes à amortir, bras écartés pour l'équilibre.
   fall_reach: {
-    anchor: 1, lean: 0.05,
-    aFu: 2.1, aFf: 2.6, aBu: 1.7, aBf: 2.2,
-    lFt: 0.45, lFs: 0.15, lBt: -0.15, lBs: -0.55,
+    anchor: 1, lean: -0.05, head: -0.1,
+    aFu: 2.0, aFf: 2.5, aBu: -1.4, aBf: -0.9,
+    lFt: 0.75, lFs: 0.35, lBt: -0.35, lBs: -0.95,
   },
   fall_flail: {
-    anchor: 1, lean: 0.0, head: -0.08,
-    aFu: 2.4, aFf: 2.9, aBu: 1.4, aBf: 1.9,
-    lFt: 0.35, lFs: 0.2, lBt: -0.25, lBs: -0.45,
+    anchor: 1, lean: 0.05, head: -0.05,
+    aFu: 2.4, aFf: 3.0, aBu: -1.0, aBf: -0.4,
+    lFt: 0.55, lFs: 0.15, lBt: -0.2, lBs: -0.75,
   },
   land_absorb: {
     lean: 0.45, head: -0.15,

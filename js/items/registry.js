@@ -7,6 +7,8 @@
  *   weight                    multiplie le recul infligé
  *   durability                nombre de coups avant de casser
  *   dropChance                probabilité de lâcher l'arme quand on est projeté
+ *   twoHanded                 tenue à deux mains : position de la main arrière sur le manche
+ *                             (en unités depuis la main avant, > 0 vers la pointe)
  *   throwDamage               dégâts quand elle est lancée
  *   colors { blade, handle, accent }, trail (couleur de la traînée)
  *   guard                     pose partielle (bras + wpn) appliquée à la garde du porteur

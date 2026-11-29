@@ -54,7 +54,7 @@ registerClip({ id: 'dash_back', duration: 0.3, blend: 0.04, keys: [[0, 'dash_pus
 registerClip({ id: 'idle_boxer', duration: 0.72, loop: true, interp: 'catmull', keys: [[0, 'guard'], [0.25, 'boxer_guard_low'], [0.5, 'boxer_guard_shift'], [0.75, 'boxer_guard_low']] });
 registerClip({ id: 'idle_ninja', duration: 2.0, loop: true, interp: 'catmull', keys: [[0, 'guard'], [0.33, 'ninja_guard_sway'], [0.66, 'ninja_guard_low']] });
 registerClip({ id: 'idle_armed', duration: 1.4, loop: true, interp: 'catmull', keys: [[0, 'guard'], [0.5, 'guard', { lift: -1.2 }]] });
-registerClip({ id: 'idle_neutral', duration: 2.2, loop: true, interp: 'catmull', keys: [[0, 'guard'], [0.5, 'guard', { lean: 0.09, aFu: 0.17, aBu: -0.08 }]] });
+registerClip({ id: 'idle_neutral', duration: 2.2, loop: true, interp: 'catmull', keys: [[0, 'guard'], [0.5, 'guard', { lift: -1 }]] });
 registerClip({ id: 'block', duration: 0.2, blend: 0.05, keys: [[0, 'block']] });
 registerClip({ id: 'block_hit', duration: 0.18, blend: 0.02, keys: [[0, 'block', { lean: -0.15, head: 0.05, x: -3 }], [1, 'block']] });
 registerClip({ id: 'victory_boxer', duration: 0.6, loop: true, interp: 'catmull', blend: 0.25, keys: [[0, 'boxer_victory_up'], [0.5, 'boxer_victory_pump']] });

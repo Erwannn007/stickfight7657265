@@ -58,7 +58,9 @@ export class TeamTactics {
       let bestScore = -Infinity;
       for (const e of enemies) {
         if ((load.get(e) ?? 0) >= maxPerTarget) continue;
-        const score = this.#value(e, world) * teamwork - Math.abs(e.x - ally.x) / 160;
+        // Une cible sur un autre étage coûte plus cher à rejoindre.
+        const reach = Math.abs(e.x - ally.x) + Math.abs(e.y - ally.y) * 1.5;
+        const score = this.#value(e, world) * teamwork - reach / 160;
         if (score > bestScore) { bestScore = score; best = e; }
       }
       best ??= this.#closest(enemies, ally);
@@ -80,7 +82,8 @@ export class TeamTactics {
         const a = assigned.get(ally);
         brains.get(ally).orders = {
           target,
-          side: group.length > 1 ? (n % 2 === 0 ? firstSide : -firstSide) : 0,
+          // Prise en sandwich seulement au même étage.
+          side: group.length > 1 && Math.abs(ally.y - target.y) < 30 ? (n % 2 === 0 ? firstSide : -firstSide) : 0,
           mode: this.mode,
           role: a.role,
         };

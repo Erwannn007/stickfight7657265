@@ -13,8 +13,8 @@ const STEP_SPEED = 420; // vitesse d'un pas de replacement
 const STEP_HEIGHT = 3;
 const BLEND_SPEED = 12; // vitesse d'activation/désactivation de l'ancrage
 
-/** Place le genou pour relier `hip` à `target` avec deux segments. */
-function solveTwoBone(hip, target, thigh, shin, bendSide) {
+/** Place l'articulation du milieu (genou, coude) pour relier `root` à `target` avec deux segments. */
+export function solveTwoBone(hip, target, thigh, shin, bendSide) {
   const dx = target.x - hip.x;
   const dy = target.y - hip.y;
   const dist = Math.hypot(dx, dy) || 0.0001;
@@ -45,13 +45,14 @@ export class FootIK {
    * @param {object} sk       squelette (modifié en place)
    * @param {boolean} planted l'état courant demande des appuis fixes
    * @param {number} facing   sens du regard (genou vers l'avant si jambe tendue)
+   * @param {string} [free]    jambe à ne pas ancrer ('F' ou 'B') : celle qui frappe
    */
-  apply(sk, dt, planted, groundY, body, facing) {
+  apply(sk, dt, planted, groundY, body, facing, free = null) {
     for (const side of ['F', 'B']) {
       const st = this.feet[side];
       const foot = sk[`foot${side}`];
       const knee = sk[`knee${side}`];
-      const grounded = planted && foot.y >= groundY - 3;
+      const grounded = planted && side !== free && foot.y >= groundY - 3;
 
       st.w = approach(st.w, grounded ? 1 : 0, dt * BLEND_SPEED);
       if (st.w === 0) { st.lock = null; st.stepFrom = null; continue; }

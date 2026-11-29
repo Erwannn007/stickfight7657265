@@ -65,7 +65,7 @@ defineWeapon({
 // ---- Hache : lente, dévastatrice, brise la garde ----------------------------------------
 defineWeapon({
   id: 'axe', name: 'Hache', kind: 'axe',
-  length: 32, grip: 4, weight: 1.4, durability: 10, throwDamage: 16, dropChance: 0.3,
+  length: 32, grip: 4, weight: 1.4, durability: 10, throwDamage: 16, dropChance: 0.3, twoHanded: 8,
   colors: { blade: '#c9ced8', handle: '#6b4426', accent: '#2c2f36' },
   trail: '#ffb070',
   guard: { aFu: 0.4, aFf: 1.6, wpn: 1.4, aBu: 0.5, aBf: 1.7 },
@@ -111,7 +111,7 @@ defineWeapon({
 // ---- Lance : allonge maximale -----------------------------------------------------------
 defineWeapon({
   id: 'spear', name: 'Lance', kind: 'spear',
-  length: 52, grip: 18, weight: 1, durability: 12, throwDamage: 15,
+  length: 52, grip: 18, weight: 1, durability: 12, throwDamage: 15, twoHanded: -13,
   colors: { blade: '#d7dde6', handle: '#8a6238', accent: '#c8323a' },
   trail: '#efe6cf',
   guard: { aFu: 1.0, aFf: 1.45, wpn: 0.15, aBu: 0.55, aBf: 1.4 },
@@ -155,7 +155,7 @@ defineWeapon({
 // ---- Marteau : très lent, onde de choc au sol --------------------------------------------
 defineWeapon({
   id: 'hammer', name: 'Marteau', kind: 'hammer',
-  length: 34, grip: 4, weight: 1.6, durability: 8, throwDamage: 18, dropChance: 0.25,
+  length: 34, grip: 4, weight: 1.6, durability: 8, throwDamage: 18, dropChance: 0.25, twoHanded: 8,
   colors: { blade: '#8c94a6', handle: '#5a3a22', accent: '#d4a640' },
   trail: '#ffd27a',
   guard: { aFu: 0.3, aFf: 2.5, wpn: 1.6, aBu: 0.45, aBf: 2.3 },
@@ -201,7 +201,7 @@ defineWeapon({
 // ---- Katana : vif, dégainé éclair qui traverse ---------------------------------------------
 defineWeapon({
   id: 'katana', name: 'Katana', kind: 'katana',
-  length: 36, grip: 7, weight: 0.9, durability: 16, throwDamage: 10,
+  length: 36, grip: 7, weight: 0.9, durability: 16, throwDamage: 10, twoHanded: -5,
   colors: { blade: '#eef3fa', handle: '#2a1420', accent: '#b8202f' },
   trail: '#ff4d6d',
   guard: { aFu: 0.45, aFf: 1.1, wpn: 0.45, aBu: 0.4, aBf: 1.2 },

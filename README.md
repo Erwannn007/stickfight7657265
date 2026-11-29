@@ -107,6 +107,7 @@ Une arme = un `defineWeapon({...})` dans `js/items/weapons.js` : forme dessinée
 - *décisions notées* : punir un coup raté, contrer un saut, saisir un adversaire qui bloque, attaquer pile à la relève, enchaîner, ou attendre l'erreur ;
 - *mémoire* : retient si chaque adversaire bloque souvent, et saisit davantage ceux qui le font ;
 - *déplacement* : jeu de distance juste hors de portée adverse, regroupement quand on est encerclé, sortie de coin en sautant par-dessus ;
+- *étages* : rejoint une cible plus haute (se place sous la plateforme ou contre le bloc, saute, double saut si besoin) ou plus basse (se laisse tomber au-dessus d'un sol sûr, descend du rebord) ; les coups et menaces d'un autre étage sont ignorés ;
 - *navigation* : ne marche jamais dans le vide ou la lave, saute par-dessus si la cible est de l'autre côté (après avoir prédit l'atterrissage), monte et descend des plateformes, revient sur l'arène en double saut ;
 - *armes* : va ramasser une arme proche quand personne ne la menace, la lance sur une cible lointaine, projette vers le vide sur une carte sans murs.
 
@@ -124,6 +125,11 @@ Une arme = un `defineWeapon({...})` dans `js/items/weapons.js` : forme dessinée
 | `techSkill`, `cornerSkill` | se dégager d'une prise, sortir d'un coin |
 | `adaptSkill`, `teamwork`, `comboSkill` | s'adapter, suivre la stratégie d'équipe, enchaîner |
 | `reaction` | temps de réaction [min, max] en secondes |
+
+## Outils d'animation
+
+- `sheet.html` — **planche d'animations** : chaque clip échantillonné image par image, pour chaque personnage et chaque arme. Idéal pour repérer d'un coup d'œil une pose ratée.
+- `viewer.html` — **visualiseur** : un clip au ralenti, édition des poses-clés (voir ci-dessous).
 
 ## Visualiseur d'animations
 

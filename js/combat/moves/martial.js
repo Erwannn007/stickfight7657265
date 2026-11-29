@@ -70,9 +70,9 @@ defineMove({
   weight: 1.2,
   keys: [
     [0, 'guard'],
-    [0.3, { lean: 0.42, aFu: 0.6, aFf: 0.4, aBu: 0.2, aBf: 0.3, lFt: 1.2, lFs: -0.3, lBt: 0.6, lBs: -1.3 }],
-    [0.5, { lean: 0.25, head: -0.1, aFu: 0.3, aFf: 0.2, aBu: -0.4, aBf: -0.2, lFt: 1.5, lFs: 1.57, lBt: 1.0, lBs: -1.4 }],
-    [0.7, { lean: 0.28, aFu: 0.3, aFf: 0.2, aBu: -0.4, aBf: -0.2, lFt: 1.45, lFs: 1.5, lBt: 1.0, lBs: -1.4 }],
+    [0.3, { lean: 0.55, head: -0.2, aFu: 0.6, aFf: 0.3, aBu: 0.1, aBf: 0.2, lFt: 1.2, lFs: -0.3, lBt: 0.8, lBs: -1.35 }],
+    [0.5, { lean: 0.8, head: -0.4, aFu: 0.2, aFf: 0, aBu: -0.5, aBf: -0.1, lFt: 1.5, lFs: 1.57, lBt: 1.25, lBs: -1.35 }],
+    [0.7, { lean: 0.78, head: -0.4, aFu: 0.2, aFf: 0, aBu: -0.5, aBf: -0.1, lFt: 1.45, lFs: 1.52, lBt: 1.25, lBs: -1.35 }],
     [1, 'guard'],
   ],
 });

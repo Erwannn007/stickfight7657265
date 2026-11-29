@@ -10,6 +10,7 @@
  *  plant              pieds ancrés au sol (IK) quand ils touchent le sol
  *  groundOnly         n'existe qu'au sol : si le sol disparaît (rebord), on passe en l'air
  *  edgeStop           s'arrête au bord d'un vide au lieu de glisser dedans
+ *  twoHands           une arme à deux mains est tenue des deux mains
  *  leanWithSpeed      le buste se penche avec l'accélération
  *
  * Ajouter un comportement = ajouter un état ici, sans toucher au reste.
@@ -54,6 +55,7 @@ function flinch(f, force, { head = -12, lean = -4 } = {}) {
 export const STATES = {
   // ---- Locomotion ---------------------------------------------------------
   idle: {
+    twoHands: true,
     edgeStop: true,
     actionable: true,
     plant: true,
@@ -70,6 +72,7 @@ export const STATES = {
   },
 
   move: {
+    twoHands: true,
     actionable: true,
     leanWithSpeed: true,
     groundOnly: true,
@@ -98,6 +101,7 @@ export const STATES = {
   },
 
   skid: {
+    twoHands: true,
     edgeStop: true,
     leanWithSpeed: true,
     groundOnly: true,
@@ -121,6 +125,7 @@ export const STATES = {
   },
 
   dash: {
+    twoHands: true,
     invuln: (f) => f.stateTime < 0.12,
     enter(f) {
       f.vx = -f.facing * F.dashSpeed;
@@ -135,6 +140,7 @@ export const STATES = {
 
   // ---- Saut ---------------------------------------------------------------
   jumpsquat: {
+    twoHands: true,
     edgeStop: true,
     plant: true,
     groundOnly: true,
@@ -151,6 +157,7 @@ export const STATES = {
   },
 
   air: {
+    twoHands: true,
     enter(f) { f.anim.play(airClip(f), { blend: 0.06 }); },
     update(f, dt) {
       const i = f.input;
@@ -169,6 +176,7 @@ export const STATES = {
   },
 
   land: {
+    twoHands: true,
     edgeStop: true,
     plant: true,
     groundOnly: true,
@@ -188,6 +196,7 @@ export const STATES = {
 
   // ---- Attaque ------------------------------------------------------------
   attack: {
+    twoHands: true,
     edgeStop: true,
     plant: true,
     enter(f, { move, chain }) {
@@ -221,6 +230,7 @@ export const STATES = {
 
   // ---- Défense ------------------------------------------------------------
   block: {
+    twoHands: true,
     edgeStop: true,
     actionable: true,
     plant: true,
@@ -234,6 +244,7 @@ export const STATES = {
   },
 
   blockstun: {
+    twoHands: true,
     edgeStop: true,
     plant: true,
     groundOnly: true,

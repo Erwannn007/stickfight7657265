@@ -9,6 +9,7 @@ import { CONFIG } from '../config.js';
 import { rand, approach, clamp } from '../core/math.js';
 import { Animator } from '../anim/Animator.js';
 import { FootIK } from '../anim/FootIK.js';
+import { HandIK } from '../anim/HandIK.js';
 import { MOVES } from '../combat/moves/index.js';
 import { armedCharacter } from '../items/registry.js';
 import { computeSkeleton, JOINTS } from './skeleton.js';
@@ -64,6 +65,7 @@ export class Fighter {
     this.slashTrail = [];
     this.anim = new Animator(character);
     this.ik = new FootIK();
+    this.handIK = new HandIK();
     this.additive = { lean: 0 };
     this.accelLean = 0;
     this.lastVx = 0;
@@ -446,7 +448,11 @@ export class Fighter {
     const pose = this.anim.update(dt, this.phase, this.additive);
     const floorY = this.onGround ? this.y : (terrain.floorBelow(this.x, this.y - 30)?.y ?? Infinity);
     this.skeleton = computeSkeleton(this, pose, this.facing, body, this.spin, floorY, this.weapon);
-    this.ik.apply(this.skeleton, dt, this.onGround && !!st.plant, this.y, body, this.facing);
+    this.handIK.apply(this.skeleton, dt, this.weapon, !!st.twoHands, body);
+    // La jambe qui donne un coup de pied ou de genou reste libre.
+    const striker = this.attack?.move.striker ?? '';
+    const freeLeg = /^(foot|knee)[FB]$/.test(striker) ? striker.slice(-1) : null;
+    this.ik.apply(this.skeleton, dt, this.onGround && !!st.plant, this.y, body, this.facing, freeLeg);
     this.#recordTrail(dt, this.#isFast());
     this.#recordSlash();
   }

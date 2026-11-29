@@ -4,7 +4,7 @@
  * mise à jour en arrière-plan. Incrémenter VERSION à chaque déploiement
  * pour purger les anciens caches.
  */
-const VERSION = 'v5';
+const VERSION = 'v6';
 const CACHE = `stickfight-${VERSION}`;
 
 const ASSETS = [
@@ -20,6 +20,7 @@ const ASSETS = [
   './js/ai/TeamTactics.js',
   './js/anim/Animator.js',
   './js/anim/FootIK.js',
+  './js/anim/HandIK.js',
   './js/anim/library.js',
   './js/anim/pose.js',
   './js/anim/poses/air.js',
