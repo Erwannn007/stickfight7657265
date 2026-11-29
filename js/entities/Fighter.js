@@ -44,7 +44,11 @@ export class Fighter {
     this.maxGuard = s.guard;
     this.guard = s.guard;
 
-    this.input = { move: 0, run: false, face: 0, jump: false, attack: null, block: false, dash: false };
+    this.input = { move: 0, run: false, face: 0, jump: false, attack: null, block: false, dash: false, tech: false, throwId: null };
+    this.grabber = null;
+    this.thrower = null; // lanceur, tant que le corps projeté peut percuter quelqu'un
+    this.bowled = new Set();
+    this.bounds = null;
     this.anim = new Animator(character);
     this.ik = new FootIK();
     this.additive = { lean: 0 };
@@ -82,7 +86,15 @@ export class Fighter {
     return typeof v === 'function' ? v(this) : !!v;
   }
   /** Debout et au sol (pour la séparation des corps). */
-  get standing() { return this.alive && this.onGround && this.state !== 'knockdown' && this.state !== 'getup'; }
+  get standing() {
+    return this.alive && this.onGround && !['knockdown', 'getup', 'grabbed'].includes(this.state);
+  }
+  /** Peut être saisi : debout, au sol, pas en train de frapper. */
+  get grabbable() {
+    if (!this.alive || !this.onGround || this.invuln || this.held) return false;
+    if (this.state === 'attack') return !this.isAttackActive;
+    return ['idle', 'move', 'block', 'blockstun', 'land', 'skid', 'hurt', 'guardbreak', 'jumpsquat'].includes(this.state);
+  }
   get attackProgress() { return this.attack ? this.attack.time / this.attack.move.duration : 0; }
   get isAttackActive() {
     const p = this.attackProgress;
@@ -92,7 +104,7 @@ export class Fighter {
   // ---- Outils pour les états ----------------------------------------------
 
   change(state, data = {}) {
-    STATES[this.state].exit?.(this);
+    STATES[this.state].exit?.(this, state);
     this.state = state;
     this.stateTime = 0;
     this.stateData = data;
@@ -182,6 +194,63 @@ export class Fighter {
     return 'hit';
   }
 
+  // ---- Prises -----------------------------------------------------------------
+
+  receiveGrab(grabber) {
+    if (!this.grabbable) return false;
+    this.grabber = grabber;
+    this.onGround = false;
+    this.setFacing(-grabber.facing);
+    this.change('grabbed');
+    return true;
+  }
+
+  /** Porte la victime entre ses mains (appelé à chaque pas par le lanceur). */
+  carry(victim, spin) {
+    const sk = this.skeleton;
+    const body = victim.character.body;
+    const hipH = (body.thigh + body.shin) * 0.97;
+    victim.x = (sk.handF.x + sk.handB.x) / 2 + this.facing * 4;
+    victim.y = Math.min((sk.handF.y + sk.handB.y) / 2 + hipH, this.bounds.groundY);
+    victim.vx = this.vx;
+    victim.vy = 0;
+    // La rotation est exprimée dans le repère de la victime, qui fait face au lanceur.
+    victim.spin = spin;
+  }
+
+  /** Lâché par une projection. */
+  thrownBy(thrower, thr) {
+    this.grabber = null;
+    this.vx = thrower.facing * thr.velocity.x;
+    this.vy = -thr.velocity.y;
+    this.onGround = false;
+    this.health = Math.max(0, this.health - ((thr.damage * thrower.stats.power) / this.stats.defense));
+    this.flash = 0.1;
+    this.thrower = thrower;
+    this.bowled.clear();
+    this.fx.addShake(thr.shake * 0.5);
+    if (this.health <= 0) return this.die();
+    this.change('launched', { spinRate: thr.spinRate, force: 1.2 });
+  }
+
+  /** Relâché sans projection (prise interrompue). */
+  dropVictim(victim) {
+    if (!victim || victim.state !== 'grabbed' || victim.grabber !== this) return;
+    victim.grabber = null;
+    victim.onGround = false;
+    victim.change('air');
+  }
+
+  /** Dégagement : les deux combattants sont repoussés. */
+  breakGrab() {
+    const g = this.grabber;
+    this.grabber = null;
+    const dir = Math.sign(this.x - g.x) || -g.facing;
+    this.change('grabbreak', { dir });
+    g.change('grabbreak', { dir: -dir });
+    this.fx.ring((this.x + g.x) / 2, this.y - 30, '#ffffff', 16);
+  }
+
   die() {
     this.ragdoll = new Ragdoll(this.skeleton, this.prevSkeleton, this.vx, this.vy);
     this.change('dead');
@@ -209,6 +278,7 @@ export class Fighter {
 
   update(dt, bounds) {
     this.prevSkeleton = this.skeleton;
+    this.bounds = bounds;
     this.flash = Math.max(0, this.flash - dt);
     this.jitter = Math.max(0, this.jitter - dt);
 
@@ -230,7 +300,9 @@ export class Fighter {
       this.guard = Math.min(this.maxGuard, this.guard + F.guardRegen * dt);
     }
 
-    if (this.state !== 'held') {
+    if (this.state === 'grabbed') {
+      STATES.grabbed.update(this, dt);
+    } else if (this.state !== 'held') {
       STATES[this.state].update(this, dt);
       this.#physics(dt, bounds);
     }

@@ -34,7 +34,7 @@ export const CONFIG = Object.freeze({
     /** Personnages proposés dans la barre du bas (ids de js/characters/roster.js). */
     roster: ['red', 'blue'],
     /** Nombre max d'exemplaires posables par personnage. */
-    maxPerTeam: 1,
+    maxPerTeam: 5,
     /** Délai avant l'affichage du vainqueur (s). */
     winnerDelay: 1.6,
   },
@@ -54,6 +54,9 @@ export const CONFIG = Object.freeze({
     airborneKnock: 200,
     knockdownTime: 0.5,
     getupTime: 0.5,
+    grabHold: 0.22,
+    grabTechWindow: 0.18,
+    thrownImpactSpeed: 260,
     dashSpeed: 430,
     dashHop: 170,
     guardRegen: 18,

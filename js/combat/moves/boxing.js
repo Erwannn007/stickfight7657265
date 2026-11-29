@@ -80,7 +80,7 @@ defineMove({
   id: 'haymaker',
   duration: 0.62, active: [0.45, 0.62], cancel: 0.85,
   range: [0, 56], striker: 'handF', hitRadius: 9,
-  damage: 20, guardDamage: 45, knockback: { x: 560, y: 340 }, reaction: 'launch',
+  damage: 16, guardDamage: 40, knockback: { x: 520, y: 320 }, reaction: 'launch',
   hitstop: 0.13, shake: 9, lunge: { at: 0.4, speed: 280 }, weight: 0.7,
   keys: [
     [0, 'guard'],

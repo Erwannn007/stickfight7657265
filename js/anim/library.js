@@ -79,4 +79,6 @@ registerClip({ id: 'knockdown_front', duration: 0.4, blend: 0.1, keys: [[0, 'lie
 registerClip({ id: 'getup_back', duration: 1, blend: 0.08, keys: [[0, 'lie_back'], [0.3, 'getup_sit'], [0.62, 'getup_kneel'], [0.84, 'getup_rise'], [1, 'guard']] });
 registerClip({ id: 'getup_front', duration: 1, blend: 0.08, keys: [[0, 'lie_front'], [0.3, 'getup_push'], [0.62, 'getup_kneel'], [0.84, 'getup_rise'], [1, 'guard']] });
 registerClip({ id: 'guard_break', duration: 1, blend: 0.03, keys: [[0, 'guard_break_fling'], [0.2, 'guard_break_fling'], [0.4, 'dizzy_left'], [0.6, 'dizzy_right'], [0.8, 'dizzy_left'], [1, 'guard']] });
+registerClip({ id: 'grabbed', duration: 0.36, loop: true, interp: 'catmull', blend: 0.05, keys: [[0, 'grabbed_a'], [0.5, 'grabbed_b']] });
+registerClip({ id: 'grab_break', duration: 0.35, blend: 0.03, keys: [[0, 'grab_break_push'], [0.5, 'grab_break_push'], [1, 'guard']] });
 registerClip({ id: 'held', duration: 0.5, loop: true, interp: 'catmull', blend: 0.08, keys: [[0, 'held_a'], [0.33, 'held_c'], [0.66, 'held_b']] });

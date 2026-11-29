@@ -4,7 +4,7 @@
  *  enter(f, data)     à l'entrée (lance l'animation, applique une impulsion…)
  *  update(f, dt)      à chaque pas : lit f.input, change d'état si besoin
  *  land(f, impact)    au contact du sol (impact = vitesse verticale)
- *  exit(f)            à la sortie
+ *  exit(f, next)      à la sortie (next = état suivant)
  *  actionable         l'IA peut donner des ordres dans cet état
  *  invuln             ne peut pas être touché (bool ou fonction)
  *  plant              pieds ancrés au sol (IK) quand ils touchent le sol
@@ -13,6 +13,7 @@
  * Ajouter un comportement = ajouter un état ici, sans toucher au reste.
  */
 import { CONFIG } from '../config.js';
+import { THROWS } from '../combat/moves/index.js';
 import { wrapAngle, clamp, lerp } from '../core/math.js';
 
 const F = CONFIG.fighter;
@@ -292,6 +293,7 @@ export const STATES = {
       // On retombe du côté le plus proche de la rotation actuelle (dos ou ventre).
       f.spin = wrapAngle(f.spin);
       f.spinRate = 0;
+      f.thrower = null;
       f.lieSide = f.spin <= 0 ? 'back' : 'front';
       f.anim.play(`knockdown_${f.lieSide}`, { restart: true });
       f.fx.dust(f.x, f.y, 9, 0, 1.3);
@@ -314,6 +316,82 @@ export const STATES = {
         f.spin = 0;
         f.change('idle');
       }
+    },
+  },
+
+  // ---- Prises et projections ----------------------------------------------
+  // Le lanceur tient la victime un instant (le temps qu'elle tente de se dégager),
+  // puis joue sa projection. La victime est portée entre ses mains.
+  grabbing: {
+    plant: true,
+    enter(f, { victim }) {
+      f.anim.play('grab_hold');
+      f.anim.impulse('lean', -3);
+      f.vx *= 0.3;
+    },
+    update(f, dt) {
+      const { victim } = f.stateData;
+      if (victim.state !== 'grabbed' || victim.grabber !== f) return f.change('idle');
+      f.friction(dt, F.groundFriction);
+      f.carry(victim, 0);
+      if (f.stateTime < F.grabHold) return;
+      const ids = f.character.moveset.throws;
+      const id = ids.includes(f.input.throwId) ? f.input.throwId : pickOne(ids);
+      f.input.throwId = null;
+      f.change('throwing', { victim, thr: THROWS[id], released: false });
+    },
+    exit(f, next) { if (next !== 'throwing') f.dropVictim(f.stateData.victim); },
+  },
+
+  throwing: {
+    plant: true,
+    enter(f, { thr }) { f.anim.play(thr.clipId, { restart: true, duration: thr.duration }); },
+    update(f, dt) {
+      const d = f.stateData;
+      const p = f.stateTime / d.thr.duration;
+      f.friction(dt, F.groundFriction);
+      if (!d.released) {
+        if (d.victim.state !== 'grabbed' || d.victim.grabber !== f) {
+          d.released = true;
+        } else if (p >= d.thr.release) {
+          d.released = true;
+          d.victim.thrownBy(f, d.thr);
+        } else {
+          f.carry(d.victim, d.thr.carrySpin * Math.min(1, p / d.thr.release));
+        }
+      }
+      if (p >= 1) f.change('idle');
+    },
+    exit(f) { if (!f.stateData.released) f.dropVictim(f.stateData.victim); },
+  },
+
+  grabbed: {
+    enter(f) {
+      f.anim.play('grabbed', { blend: 0.04 });
+      f.anim.impulse('head', -8);
+      f.attack = null;
+    },
+    update(f) {
+      // Tentative de dégagement au tout début de la prise.
+      if (f.input.tech && f.stateTime < F.grabTechWindow && f.grabber?.state === 'grabbing') {
+        f.input.tech = false;
+        f.breakGrab();
+      }
+    },
+    exit(f) {
+      f.spin = 0;
+      f.grabber = null;
+    },
+  },
+
+  grabbreak: {
+    enter(f, { dir }) {
+      f.vx = dir * 240;
+      f.anim.play('grab_break', { restart: true });
+    },
+    update(f, dt) {
+      f.friction(dt, 6);
+      if (f.stateTime >= 0.35) f.change('idle');
     },
   },
 

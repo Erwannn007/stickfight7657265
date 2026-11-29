@@ -80,6 +80,7 @@ export class FootIK {
       const cross = (target.x - sk.hip.x) * (knee.y - sk.hip.y) - (target.y - sk.hip.y) * (knee.x - sk.hip.x);
       const bend = Math.abs(cross) < 2 ? -facing : Math.sign(cross);
       const solved = solveTwoBone(sk.hip, target, body.thigh, body.shin, bend);
+      solved.knee.y = Math.min(solved.knee.y, groundY - 1.5); // genou plié à fond : jamais sous le sol
       sk[`knee${side}`] = solved.knee;
       sk[`foot${side}`] = solved.foot;
     }

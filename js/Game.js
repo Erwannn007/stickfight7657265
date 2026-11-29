@@ -30,6 +30,7 @@ export class Game {
       onFight: () => this.toggleFight(),
       onReset: () => this.reset(),
       onReplay: () => this.replay(),
+      onFill: () => this.fillTeams(),
     });
 
     new PointerInput(canvas, (x, y) => this.renderer.screenToWorld(x, y), {
@@ -92,6 +93,21 @@ export class Game {
     this.world.clear();
   }
 
+  /** Complète chaque équipe jusqu'au maximum, chacune de son côté de l'arène. */
+  fillTeams() {
+    const { roster, maxPerTeam } = CONFIG.rules;
+    const { minX, maxX } = this.world.bounds;
+    const zone = (maxX - minX) / roster.length;
+    roster.forEach((id, n) => {
+      while (this.world.countTeam(id) < maxPerTeam) {
+        const x = minX + zone * n + zone * (0.15 + Math.random() * 0.7);
+        if (!this.world.spawn(id, x, CONFIG.world.groundY - 60 - Math.random() * 120)) break;
+      }
+    });
+    this.selectedTeam = null;
+    this.#syncHud();
+  }
+
   replay() {
     this.drag.clear();
     this.hud.hideWinner();
@@ -130,6 +146,7 @@ export class Game {
       canFight: this.world.canFight && !this.world.finished,
       fighting: this.world.fighting && !this.world.finished,
       empty: this.world.fighters.length === 0,
+      canFill: CONFIG.rules.roster.some((id) => canSpawn[id]),
     });
   }
 }

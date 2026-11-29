@@ -24,7 +24,7 @@ function renderIcon(canvas, character) {
 }
 
 export class Hud {
-  constructor({ onSelect, onFight, onReset, onReplay }) {
+  constructor({ onSelect, onFight, onReset, onReplay, onFill }) {
     this.slotsEl = $('#slots');
     this.fightBtn = $('#btn-fight');
     this.resetBtn = $('#btn-reset');
@@ -37,6 +37,8 @@ export class Hud {
 
     this.fightBtn.addEventListener('click', onFight);
     this.resetBtn.addEventListener('click', onReset);
+    this.fillBtn = $('#btn-fill');
+    this.fillBtn.addEventListener('click', onFill);
     $('#btn-replay').addEventListener('click', onReplay);
     $('#btn-clear').addEventListener('click', onReset);
   }
@@ -65,6 +67,7 @@ export class Hud {
       badge.textContent = `${s.counts[id]}/${CONFIG.rules.maxPerTeam}`;
     }
     this.fightBtn.disabled = !s.canFight && !s.fighting;
+    this.fillBtn.disabled = !s.canFill;
     this.fightBtn.textContent = s.fighting ? 'PAUSE' : 'FIGHT';
     this.fightBtn.classList.toggle('active', s.fighting);
     this.hintEl.textContent = s.selected

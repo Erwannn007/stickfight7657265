@@ -5,7 +5,7 @@ Bac à sable 2D de combat de stickmen, jouable en mode paysage et installable su
 ## Jouer
 
 1. Choisis un stickman (rouge ou bleu) dans une case en bas.
-2. Touche le décor pour le poser (un seul par couleur).
+2. Touche le décor pour le poser (jusqu'à 5 par couleur), ou appuie sur **5v5** pour remplir les deux équipes.
 3. Appuie sur **FIGHT**.
 
 Tu peux aussi attraper les stickmen au doigt et les lancer (assez fort, ils partent en vrille).
@@ -34,7 +34,8 @@ js/
     Animator.js         lecture des clips, mélange vitesse, fondus, inertie, impulsions
     FootIK.js           ancrage des pieds au sol (IK deux os) + petits pas de replacement
   combat/
-    moves/*.js          coups (données de frappe + animation), un fichier par style
+    moves/*.js          coups (données de frappe + animation), un fichier par style ;
+                        grappling.js : prise + projections (toss, suplex, slam)
     Combat.js           détection des touches (membre contre corps)
   characters/
     styles.js           briques : gardes, locomotions, sets de coups
@@ -45,7 +46,8 @@ js/
     states.js           machine à états (idle, move, skid, air, attack, block, launched…)
     skeleton.js         pose → positions des joints
     Ragdoll.js          ragdoll Verlet à la mort
-  ai/FighterBrain.js    IA (réflexes, combos, déplacements engagés), paramétrée par personnage
+  ai/FighterBrain.js    IA individuelle (réflexes, décisions notées, déplacement)
+  ai/TeamTactics.js     stratégie d'équipe (mode, cibles, sandwich, secours, repli)
   tools/viewer.js       visualiseur d'animations (viewer.html)
   world/                World (règles, simulation), Effects (particules)
   render/, input/, ui/
@@ -68,6 +70,35 @@ Le rendu interpole entre deux pas de simulation : fluide à 60 comme à 120 Hz, 
 
 Une **pose** est un objet plat d'angles (`lean`, `aFu`, `lFt`…, voir `anim/pose.js`). Les poses peuvent être **partielles** : les valeurs manquantes viennent de la garde du personnage, ce qui permet à un même coup de garder le style de celui qui le donne.
 
+## Combat
+
+- **Triangle** : un coup bat une prise, une prise bat la garde, la garde bat les coups.
+- **Prises** : la victime peut se dégager au tout début ; ses coéquipiers peuvent la libérer en frappant celui qui la tient. Trois projections : jeter devant, suplex (par-dessus la tête), slam (au sol).
+- **Corps projetés** : un combattant projeté renverse les ennemis du lanceur qu'il percute.
+
+## Intelligence artificielle
+
+**Individuelle** (`FighterBrain`), réglée par les paramètres `ai` de chaque personnage :
+- *réflexes* : lit les coups qui arrivent de tous les ennemis et bloque (face à la menace), esquive, ou coupe l'attaque avec un coup plus rapide ;
+- *décisions notées* : punir un coup raté, contrer un saut, saisir un adversaire qui bloque, attaquer pile à la relève, enchaîner, ou attendre l'erreur ;
+- *mémoire* : retient si chaque adversaire bloque souvent, et saisit davantage ceux qui le font ;
+- *déplacement* : jeu de distance juste hors de portée adverse, regroupement quand on est encerclé, sortie de coin en sautant par-dessus.
+
+**D'équipe** (`TeamTactics`), toutes les 0,3 s :
+- *mode* selon le rapport de forces : `press` (supériorité), `balanced`, `defend` (infériorité : regroupement, les blessés reculent) ;
+- *cibles* : concentration sur les ennemis affaiblis, isolés ou à terre, avec un nombre limité d'attaquants par cible ;
+- *sandwich* : le 2e attaquant d'une cible passe de l'autre côté (on ne peut pas bloquer des deux côtés) ;
+- *secours* : un allié saisi ? Le plus proche va frapper celui qui le tient.
+
+| Paramètre `ai` | Effet |
+|---|---|
+| `aggression`, `patience` | attaquer souvent / attendre l'erreur |
+| `blockSkill`, `dodgeSkill`, `counterSkill` | bloquer / esquiver / couper l'attaque adverse |
+| `punishSkill`, `antiAir`, `grabSkill` | punir, contrer les sauts, saisir |
+| `techSkill`, `cornerSkill` | se dégager d'une prise, sortir d'un coin |
+| `adaptSkill`, `teamwork`, `comboSkill` | s'adapter, suivre la stratégie d'équipe, enchaîner |
+| `reaction` | temps de réaction [min, max] en secondes |
+
 ## Visualiseur d'animations
 
 Ouvre `viewer.html` (en local : `http://localhost:8000/viewer.html`). Il permet de :
@@ -84,7 +115,8 @@ Ouvre `viewer.html` (en local : `http://localhost:8000/viewer.html`). Il permet 
 | Une nouvelle garde | une pose complète dans `anim/poses/stances.js`, une entrée dans `STANCES` |
 | Un nouveau coup | un `defineMove({...})` dans `combat/moves/` ; l'ajouter à un set dans `MOVESETS` |
 | Un nouveau comportement | un état dans `entities/states.js` |
-| Plusieurs exemplaires par couleur | `CONFIG.rules.maxPerTeam` |
+| Taille des équipes | `CONFIG.rules.maxPerTeam` (5 par défaut) |
+| Une nouvelle projection | un `defineThrow({...})` dans `combat/moves/grappling.js`, puis l'ajouter à `throws` d'un set |
 
 Un personnage qui référence une pose, un clip ou un coup inexistant déclenche une erreur explicite au chargement.
 

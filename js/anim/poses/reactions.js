@@ -116,6 +116,23 @@ export default {
     lFt: 0.2, lFs: 0.0, lBt: -0.3, lBs: -0.5,
   },
 
+  // ---- Saisi par un adversaire ---------------------------------------------
+  grabbed_a: {
+    anchor: 1, lean: -0.25, head: -0.3,
+    aFu: 1.9, aFf: 2.4, aBu: 1.2, aBf: 2.0,
+    lFt: 0.35, lFs: 0.1, lBt: -0.25, lBs: -0.6,
+  },
+  grabbed_b: {
+    anchor: 1, lean: -0.1, head: -0.1,
+    aFu: 1.5, aFf: 2.6, aBu: 1.6, aBf: 2.3,
+    lFt: 0.1, lFs: -0.4, lBt: 0.15, lBs: -0.2,
+  },
+  grab_break_push: {
+    lean: -0.35, head: -0.2, x: -2,
+    aFu: 1.3, aFf: 1.4, aBu: 1.1, aBf: 1.3,
+    lFt: 0.6, lFs: 0.3, lBt: -0.3, lBs: -0.6,
+  },
+
   // ---- Saisi au doigt ------------------------------------------------------
   held_a: {
     lean: 0, head: 0.2,

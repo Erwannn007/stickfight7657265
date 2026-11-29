@@ -30,6 +30,8 @@ export const MOVESETS = {
   boxer: {
     ground: ['jab', 'cross', 'hook', 'uppercut', 'body_blow', 'haymaker'],
     air: ['dive_punch'],
+    grab: 'grab',
+    throws: ['toss', 'slam', 'suplex'],
     combos: [
       { moves: ['jab', 'cross', 'hook'], weight: 3 },
       { moves: ['jab', 'jab', 'cross', 'uppercut'], weight: 2 },
@@ -40,6 +42,8 @@ export const MOVESETS = {
   ninja: {
     ground: ['palm', 'front_kick', 'roundhouse', 'knee', 'sweep'],
     air: ['flying_kick'],
+    grab: 'grab',
+    throws: ['toss', 'suplex'],
     combos: [
       { moves: ['palm', 'front_kick', 'roundhouse'], weight: 3 },
       { moves: ['palm', 'palm', 'knee'], weight: 2 },

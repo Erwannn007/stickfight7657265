@@ -3,7 +3,7 @@
  * de style et les surcharges du personnage, puis valide le tout.
  */
 import { STANCES, LOCOMOTION, MOVESETS, DEFAULT_CLIPS } from './styles.js';
-import { MOVES } from '../combat/moves/index.js';
+import { MOVES, THROWS } from '../combat/moves/index.js';
 import { CLIPS, POSES } from '../anim/library.js';
 
 export const CHARACTERS = {};
@@ -36,6 +36,14 @@ const DEFAULT_AI = {
   preferredRange: 30,
   runDistance: 150,
   patience: 0.25,
+  counterSkill: 0.3, // couper une attaque adverse avec un coup plus rapide
+  punishSkill: 0.7, // punir les coups ratés et attaquer à la relève
+  grabSkill: 0.5, // tendance à saisir (surtout un adversaire qui bloque)
+  techSkill: 0.3, // se dégager d'une prise
+  antiAir: 0.5, // contrer les sauts avec un coup qui projette
+  adaptSkill: 0.6, // s'adapter aux habitudes de l'adversaire
+  cornerSkill: 0.5, // sortir d'un coin en sautant par-dessus
+  teamwork: 0.7, // suivre la stratégie d'équipe (cibles, sandwich, regroupement)
 };
 
 const pick = (table, key, kind) => {
@@ -75,5 +83,7 @@ function validate(c) {
   for (const name of Object.values(c.poses)) if (!POSES[name]) errors.push(`pose ${name}`);
   const moveIds = [...c.moveset.ground, ...c.moveset.air, ...c.moveset.combos.flatMap((k) => k.moves)];
   for (const id of moveIds) if (!MOVES[id]) errors.push(`coup ${id}`);
+  if (c.moveset.grab && !MOVES[c.moveset.grab]?.grab) errors.push(`prise ${c.moveset.grab}`);
+  for (const id of c.moveset.throws ?? []) if (!THROWS[id]) errors.push(`projection ${id}`);
   if (errors.length) throw new Error(`[character] ${c.id} : introuvable → ${errors.join(', ')}`);
 }

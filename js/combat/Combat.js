@@ -40,6 +40,15 @@ export function resolveCombat(fighters, onHit) {
       if (!target.alive || target.invuln) continue;
       if (!hitTest(root, point, move.hitRadius, target.skeleton)) continue;
 
+      if (move.grab) {
+        // Une prise ne fait pas de dégâts : elle saisit (et passe à travers la garde).
+        if (!target.receiveGrab(attacker)) continue;
+        atk.hasHit = true;
+        attacker.change('grabbing', { victim: target });
+        onHit({ attacker, target, move, result: 'grab', x: point.x, y: point.y });
+        break;
+      }
+
       const result = target.receiveHit(attacker, move);
       if (!result) continue;
       atk.hasHit = true;
