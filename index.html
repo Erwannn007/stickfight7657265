@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Stick Fight</title>
+  <meta name="description" content="Bac à sable de combat de stickmen">
+  <meta name="theme-color" content="#151a26">
+
+  <!-- PWA / écran d'accueil iOS -->
+  <link rel="manifest" href="./manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Stick Fight">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="./icons/icon-192.png">
+
+  <link rel="stylesheet" href="./css/style.css">
+  <script type="module" src="./js/main.js"></script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <p id="hint" class="hint"></p>
+
+  <nav id="hud" class="hud">
+    <div id="slots" class="slots"></div>
+    <div class="spacer"></div>
+    <button id="btn-reset" class="btn btn-icon" type="button" aria-label="Tout effacer">↺</button>
+    <button id="btn-fight" class="btn btn-fight" type="button" disabled>FIGHT</button>
+  </nav>
+
+  <div id="banner" class="banner" hidden>
+    <h1 id="banner-title"></h1>
+    <div class="banner-actions">
+      <button id="btn-replay" class="btn btn-fight" type="button">REJOUER</button>
+      <button id="btn-clear" class="btn" type="button">EFFACER</button>
+    </div>
+  </div>
+
+  <div class="rotate">
+    <div class="rotate-icon">📱</div>
+    <p>Tourne ton téléphone en mode paysage</p>
+  </div>
+</body>
+</html>
