@@ -10,7 +10,8 @@
  *     attaquer à la relève, enchaîner un combo, attendre…
  *  3. DÉPLACEMENT : intentions engagées (approche, jeu de distance, recul,
  *     regroupement), contournement par saut pour prendre en sandwich,
- *     sortie de coin.
+ *     sortie de coin, navigation (vides, lave, plateformes, retour sur l'arène).
+ *  + ARMES : va ramasser une arme proche, la lance quand la cible est loin.
  *
  * Les ordres d'équipe (cible, côté, mode, rôle) viennent de TeamTactics.
  * L'IA mémorise les habitudes de chaque adversaire (bloque-t-il souvent ?).
@@ -92,11 +93,42 @@ export class FighterBrain {
 
     this.#continueCombo();
     if (this.#reflexes(dt, enemies)) return;
+    this.#edgeGuard(world);
 
     this.timer -= dt;
     if (this.timer > 0) return;
     this.timer = rand(0.05, 0.13);
     this.#decide(world, enemies, target, dist, dir);
+    this.#safeJump(world);
+  }
+
+  /** À chaque pas : ne jamais continuer à marcher vers un vide (entre deux décisions). */
+  #edgeGuard(world) {
+    const { f } = this;
+    const i = f.input;
+    const dir = Math.sign(i.move);
+    if (!dir || !f.onGround || i.jump || f.state !== 'move') return;
+    if (!world.terrain.safePath(f.x, f.y, dir, 22 + Math.abs(f.vx) * 0.14, 140)) {
+      i.move = 0;
+      i.run = false;
+    }
+  }
+
+  /** Avant de sauter depuis le sol : on prédit l'atterrissage, jamais dans le vide ou la lave. */
+  #safeJump(world) {
+    const { f } = this;
+    const i = f.input;
+    if (!i.jump || !f.onGround) return;
+    const T = world.terrain;
+    const airtime = (2 * f.stats.jumpPower) / CONFIG.world.gravity;
+    const safeAt = (vx) => {
+      const floor = T.floorBelow(f.x + vx * airtime, f.y - 110);
+      return floor && !floor.hazard && floor.y < f.y + 100;
+    };
+    const vx = f.vx + i.move * f.stats.airSpeed * 0.5;
+    if (safeAt(vx)) return;
+    if (safeAt(f.vx)) { i.move = 0; return; } // saut sur place
+    i.jump = false;
   }
 
   #pickTarget(enemies) {
@@ -123,12 +155,19 @@ export class FighterBrain {
   /** Choisit la projection : de préférence vers d'autres ennemis (effet bowling), loin du mur. */
   #chooseThrow(world) {
     const { f } = this;
-    const ids = f.character.moveset.throws;
+    const ids = f.moveset.throws;
     const victim = f.stateData.victim;
     const enemiesOn = (side) => world.enemiesOf(f)
       .filter((e) => e !== victim && Math.sign(e.x - f.x) === side && Math.abs(e.x - f.x) < 180).length;
     const front = enemiesOn(f.facing);
     const back = enemiesOn(-f.facing);
+    // Sans murs : on projette vers le bord le plus proche, pour éjecter.
+    if (!world.terrain.walls && f.floor) {
+      const toFront = f.facing > 0 ? f.floor.x2 - f.x : f.x - f.floor.x1;
+      const toBack = f.facing > 0 ? f.x - f.floor.x1 : f.floor.x2 - f.x;
+      if (toBack < toFront && ids.includes('suplex')) return 'suplex';
+      if (ids.includes('toss')) return 'toss';
+    }
     const wallBehind = f.facing > 0 ? f.x - world.bounds.minX : world.bounds.maxX - f.x;
     if (back > front && ids.includes('suplex') && wallBehind > 60) return 'suplex';
     if ((front > 0 || wallBehind < 60) && ids.includes('toss')) return 'toss';
@@ -179,9 +218,11 @@ export class FighterBrain {
         const { act, e } = this.reaction;
         this.reaction = null;
         const dir = Math.sign(e.x - f.x) || f.facing;
-        if (act?.block) { this.blockTimer = rand(0.25, 0.5); this.blockDir = dir; }
+        // Pas d'esquive vers le vide : on bloque à la place.
+        const safeBehind = f.world.terrain.safePath(f.x, f.y, -dir, 70);
+        if (act?.block || (act?.dash && !safeBehind)) { this.blockTimer = rand(0.25, 0.5); this.blockDir = dir; }
         else if (act?.dash) { i.face = dir; i.dash = true; }
-        else if (act?.jump) { i.jump = true; i.move = -dir; }
+        else if (act?.jump) { i.jump = true; i.move = safeBehind ? -dir : 0; }
         else if (act?.attack && f.actionable) { i.face = dir; i.attack = act.attack; this.combo = null; }
       }
     }
@@ -202,7 +243,7 @@ export class FighterBrain {
     const { f, ai } = this;
     const dist = Math.abs(e.x - f.x);
     // Couper l'attaque : un coup qui sort avant le sien.
-    const counter = f.character.moveset.ground
+    const counter = f.moveset.ground
       .map((id) => MOVES[id])
       .filter((m) => inRange(m, dist) && startup(m) + delay < timeToHit)
       .sort((a, b) => startup(a) - startup(b))[0];
@@ -229,10 +270,25 @@ export class FighterBrain {
   #decide(world, enemies, target, dist, dir) {
     const { f, ai } = this;
     const i = f.input;
-    const ms = f.character.moveset;
+    const ms = f.moveset;
     const mode = this.orders?.mode ?? 'balanced';
     const role = this.orders?.role ?? 'fight';
 
+    // En l'air au-dessus du vide ou de la lave : revenir vers un sol sûr (double saut).
+    if (!f.onGround) {
+      const T = world.terrain;
+      const below = T.floorBelow(f.x, f.y);
+      if (!below || below.hazard) {
+        // Si l'élan actuel mène déjà à un sol sûr, on le garde ; sinon on revient vers l'arène.
+        const landing = T.floorBelow(f.x + f.vx * 0.4, f.y);
+        const safeX = T.nearestFloorX(f.x, f.y);
+        i.move = landing && !landing.hazard ? Math.sign(f.vx) : Math.sign(safeX - f.x);
+        i.run = true;
+        const canRecover = f.state === 'air' || (f.state === 'launched' && f.stateTime > F.recoverTime);
+        if (f.vy > 40 && f.airJumps > 0 && canRecover && !(landing && !landing.hazard)) i.jump = true;
+        return;
+      }
+    }
     // En l'air : coup aérien en arrivant sur la cible.
     if (!f.onGround) {
       if (f.state === 'air' && dist < 58 && f.vy > -200 && Math.random() < 0.8) i.attack = pickOne(ms.air);
@@ -244,6 +300,8 @@ export class FighterBrain {
     // Cible au sol : on se place pour frapper pile à la relève.
     if (target.state === 'knockdown' || target.state === 'getup') return this.#wakeUp(target, dist, dir);
     if (target.invuln || target.state === 'grabbed') return this.#move(world, enemies, target, dist, dir, mode, role);
+
+    if (this.#weapons(world, enemies, target, dist, dir)) return;
 
     const choice = f.cooldown <= 0 && this.#chooseAction(target, dist, mode, role);
     if (choice) {
@@ -266,10 +324,82 @@ export class FighterBrain {
     this.#move(world, enemies, target, dist, dir, mode, role);
   }
 
+  /** Ramasser une arme proche (si personne ne menace), lancer la sienne sur une cible lointaine. */
+  #weapons(world, enemies, target, dist, dir) {
+    const { f, ai } = this;
+    const i = f.input;
+    if (f.weapon) {
+      const sameLevel = Math.abs(target.y - f.y) < 30;
+      if (dist > 90 && dist < 260 && sameLevel && Math.random() < ai.throwSkill) {
+        i.face = dir;
+        i.throwWeapon = true;
+        return true;
+      }
+      return false;
+    }
+    const threatened = enemies.some((e) => Math.abs(e.x - f.x) < 70 && Math.abs(e.y - f.y) < 40);
+    if (threatened || Math.random() > ai.itemSkill) return false;
+    let best = null;
+    for (const it of world.availableItems()) {
+      const d = Math.abs(it.x - f.x) + Math.abs(it.y - f.y) * 2;
+      if (d < 240 && (!best || d < best.d)) best = { it, d };
+    }
+    if (!best) return false;
+    const dx = best.it.x - f.x;
+    if (Math.abs(dx) < 12 && Math.abs(best.it.y - f.y) < 12) {
+      i.move = 0;
+      i.pickup = true;
+    } else {
+      i.move = Math.sign(dx);
+      i.face = Math.sign(dx);
+      i.run = Math.abs(dx) > 80;
+      if (best.it.y < f.y - 25 && Math.abs(dx) < 90) i.jump = true;
+      if (best.it.y > f.y + 25 && f.floor?.oneWay) i.drop = true;
+      this.#navigate(world, { x: best.it.x, y: best.it.y, onGround: true });
+    }
+    this.plan = null;
+    return true;
+  }
+
+  /**
+   * Navigation : ne pas marcher dans le vide ou la lave (sauter par-dessus si
+   * la cible est de l'autre côté), monter / descendre vers l'étage de la cible.
+   */
+  #navigate(world, target) {
+    const { f } = this;
+    const i = f.input;
+    const T = world.terrain;
+    const dir = Math.sign(i.move);
+    if (dir && f.onGround) {
+      // On regarde d'autant plus loin qu'on va vite (distance de freinage).
+      const look = 22 + Math.abs(f.vx) * 0.14;
+      if (!T.safePath(f.x, f.y, dir, look, 140)) {
+        const across = T.floorBelow(f.x + dir * 120, f.y - 90);
+        const wantsAcross = Math.sign(target.x - f.x) === dir && Math.abs(target.x - f.x) > 40;
+        if (across && !across.hazard && across.y < f.y + 80 && wantsAcross) {
+          i.jump = true;
+          i.run = true;
+        } else {
+          i.move = 0;
+          i.run = false;
+        }
+      }
+    }
+    const dy = target.y - f.y;
+    if (f.onGround && target.onGround && Math.abs(target.x - f.x) < 110) {
+      if (dy < -25 && Math.random() < 0.25) {
+        i.jump = true;
+        i.move = Math.sign(target.x - f.x) || i.move;
+      } else if (dy > 25 && f.floor?.oneWay && Math.random() < 0.3) {
+        i.drop = true;
+      }
+    }
+  }
+
   /** IA utilitaire : note chaque option et en tire une. */
   #chooseAction(target, dist, mode, role) {
     const { f, ai } = this;
-    const ms = f.character.moveset;
+    const ms = f.moveset;
     const open = this.#vulnerable(target);
     const blocking = target.state === 'block' || target.state === 'blockstun';
     const airborne = !target.onGround;
@@ -319,7 +449,7 @@ export class FighterBrain {
     const remaining = target.state === 'getup'
       ? F.getupTime - target.stateTime
       : F.knockdownTime - target.stateTime + F.getupTime;
-    const best = f.character.moveset.ground.map((id) => MOVES[id])
+    const best = f.moveset.ground.map((id) => MOVES[id])
       .filter((m) => inRange(m, dist)).sort((a, b) => startup(a) - startup(b))[0];
 
     if (best && remaining <= startup(best) + 0.03 && Math.random() < ai.punishSkill) {
@@ -332,11 +462,13 @@ export class FighterBrain {
     i.run = false;
     i.move = dist > want + 8 ? dir * 0.7 : dist < want - 10 ? -dir * 0.6 : 0;
     this.plan = null;
+    this.#navigate(f.world, target);
   }
 
   /** Dos au mur avec un ennemi collé : on saute par-dessus. */
   #escapeCorner(world, target, dist, dir) {
     const { f, ai } = this;
+    if (!world.terrain.walls) return false;
     const back = dir > 0 ? f.x - world.bounds.minX : world.bounds.maxX - f.x;
     if (back > 40 || dist > 60 || Math.random() > ai.cornerSkill * 0.35) return false;
     Object.assign(f.input, { jump: true, move: dir, run: true });
@@ -350,6 +482,9 @@ export class FighterBrain {
     const side = this.orders?.side;
     if (!side || Math.sign(f.x - target.x) === side || dist > 140 || dist < 25) return false;
     if (Math.random() > ai.teamwork * 0.3) return false;
+    // On ne saute par-dessus que s'il y a un sol de l'autre côté.
+    const beyond = this.f.world.terrain.floorBelow(target.x + dir * 40, target.y - 4);
+    if (!beyond || beyond.hazard) return false;
     Object.assign(f.input, { jump: true, move: dir, run: true });
     this.plan = null;
     return true;
@@ -373,7 +508,7 @@ export class FighterBrain {
 
     if (expired || arrived || tooFar) {
       // Distance visée : au contact, ou juste hors de portée adverse (jeu de distance).
-      const enemyReach = Math.max(...target.character.moveset.ground.map((id) => MOVES[id].range[1]));
+      const enemyReach = Math.max(...target.moveset.ground.map((id) => MOVES[id].range[1]));
       const footsies = mode !== 'press' && Math.random() > ai.aggression * 0.8;
       const range = footsies ? enemyReach + 6 : near;
       let kind;
@@ -406,5 +541,6 @@ export class FighterBrain {
         i.move = 0;
         i.run = false;
     }
+    this.#navigate(world, target);
   }
 }

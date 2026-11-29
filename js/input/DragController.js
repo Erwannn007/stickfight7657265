@@ -38,9 +38,9 @@ export class DragController {
       f.ragdoll.pin(d.joint, x, y);
       return;
     }
-    const { minX, maxX, groundY } = this.world.bounds;
-    f.x = clamp(x + d.ox, minX, maxX);
-    f.y = Math.min(y + d.oy, groundY);
+    const { minX, maxX } = this.world.bounds;
+    f.x = this.world.terrain.walls ? clamp(x + d.ox, minX, maxX) : x + d.ox;
+    f.y = Math.min(y + d.oy, CONFIG.world.height - 10);
   }
 
   release({ id, vx, vy }) {

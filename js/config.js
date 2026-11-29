@@ -8,7 +8,6 @@
 export const CONFIG = Object.freeze({
   world: {
     height: 360,
-    groundY: 290,
     wallMargin: 14,
     gravity: 1700,
   },
@@ -21,13 +20,6 @@ export const CONFIG = Object.freeze({
   render: {
     maxDpr: 2,
     trails: true,
-    colors: {
-      skyTop: '#151a26',
-      skyBottom: '#232a3b',
-      ground: '#10131b',
-      groundLine: '#3a4560',
-      grid: 'rgba(255,255,255,0.035)',
-    },
   },
 
   rules: {
@@ -55,6 +47,8 @@ export const CONFIG = Object.freeze({
     knockdownTime: 0.5,
     getupTime: 0.5,
     grabHold: 0.22,
+    recoverTime: 0.35,
+    lavaDamage: 14,
     grabTechWindow: 0.18,
     thrownImpactSpeed: 260,
     dashSpeed: 430,
@@ -63,6 +57,13 @@ export const CONFIG = Object.freeze({
     wallBounceSpeed: 380,
     torsoThickness: 4,
     separation: 22,
+  },
+
+  /** Armes au sol. */
+  items: {
+    max: 8, // armes présentes en même temps (les plus anciennes disparaissent)
+    maxAuto: 3, // la pluie d'armes s'arrête quand il y en a déjà autant au sol
+    dropInterval: [5, 9], // secondes entre deux chutes d'armes pendant un combat
   },
 
   ragdoll: {

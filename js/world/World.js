@@ -1,22 +1,29 @@
 /**
- * Le monde : contient les combattants, fait avancer la simulation
- * et applique les règles (placement, début du combat, vainqueur).
+ * Le monde : carte, combattants, objets ; fait avancer la simulation
+ * et applique les règles (placement, dangers, éjections, vainqueur).
  * Communique avec l'extérieur uniquement via l'EventBus.
  *
- * Événements émis : 'change', 'hit' (y compris prises et corps projetés), 'ko', 'winner'
+ * Événements émis : 'change', 'map', 'hit' (coups, prises, projectiles…), 'ko', 'winner'
  */
 import { CONFIG } from '../config.js';
-import { distToSegment } from '../core/math.js';
+import { distToSegment, rand } from '../core/math.js';
 import { CHARACTERS } from '../characters/roster.js';
+import { MAPS, DEFAULT_MAP } from '../maps/index.js';
+import { WEAPONS } from '../items/weapons.js';
+import { Pickup } from '../items/Pickup.js';
 import { Fighter } from '../entities/Fighter.js';
 import { BONES } from '../entities/skeleton.js';
 import { FighterBrain } from '../ai/FighterBrain.js';
 import { TeamTactics } from '../ai/TeamTactics.js';
-import { resolveCombat } from '../combat/Combat.js';
+import { resolveCombat, hitTest } from '../combat/Combat.js';
 import { Effects } from './Effects.js';
+import { Terrain } from './Terrain.js';
 
 const W = CONFIG.world;
-const NEUTRAL_INPUT = { move: 0, run: false, jump: false, attack: null, block: false, dash: false, tech: false };
+const NEUTRAL_INPUT = {
+  move: 0, run: false, jump: false, attack: null, block: false, dash: false,
+  tech: false, drop: false, pickup: false, throwWeapon: false,
+};
 
 /** Impact d'un corps projeté sur un autre combattant (effet bowling). */
 const BODY_IMPACT = Object.freeze({
@@ -24,28 +31,53 @@ const BODY_IMPACT = Object.freeze({
   reaction: 'launch', height: 'high', hitstun: 0.3, blockstun: 0.22, hitstop: 0.08, shake: 6,
 });
 
+const thrownWeaponHit = (weapon) => ({
+  id: `thrown:${weapon.id}`, damage: weapon.throwDamage, guardDamage: 30,
+  knockback: { x: 320, y: 240 }, reaction: 'launch', height: 'high', hitstun: 0.3, blockstun: 0.2, hitstop: 0.09, shake: 6,
+});
+
+const shockHit = (s) => ({
+  id: 'shockwave', damage: s.damage, guardDamage: 20, knockback: s.knockback,
+  reaction: 'launch', height: 'low', hitstun: 0.3, blockstun: 0.2, hitstop: 0.06, shake: 4,
+});
+
 export class World {
-  constructor(bus) {
+  constructor(bus, mapId = DEFAULT_MAP) {
     this.bus = bus;
     this.fighters = [];
+    this.items = [];
     this.brains = new Map();
     this.tactics = new Map(); // équipe → TeamTactics
     this.effects = new Effects();
-    this.bounds = { minX: W.wallMargin, maxX: 600, groundY: W.groundY };
+    this.bounds = { minX: W.wallMargin, maxX: 600 };
     this.width = 600;
+    this.map = MAPS[mapId] ?? MAPS[DEFAULT_MAP];
+    this.terrain = new Terrain(this.map, this.width, W.height);
+    this.autoItems = true;
+    this.itemTimer = 3;
     this.fighting = false;
     this.finished = false;
     this.lineup = null;
     this.winnerTimer = -1;
   }
 
-  // ---- Dimensions ----------------------------------------------------------
+  // ---- Carte et dimensions --------------------------------------------------
+
+  setMap(id) {
+    this.map = MAPS[id] ?? MAPS[DEFAULT_MAP];
+    this.terrain = new Terrain(this.map, this.width, W.height);
+    this.clear();
+    this.bus.emit('map', this.map);
+  }
 
   setSize(width, insetLeft = 0, insetRight = 0) {
     this.width = width;
     this.bounds.minX = insetLeft + W.wallMargin;
     this.bounds.maxX = width - insetRight - W.wallMargin;
-    for (const f of this.fighters) f.x = Math.min(Math.max(f.x, this.bounds.minX), this.bounds.maxX);
+    this.terrain = new Terrain(this.map, width, W.height);
+    if (this.terrain.walls) {
+      for (const f of this.fighters) f.x = Math.min(Math.max(f.x, this.bounds.minX), this.bounds.maxX);
+    }
   }
 
   // ---- Requêtes ------------------------------------------------------------
@@ -99,20 +131,48 @@ export class World {
     return best;
   }
 
+  /** Arme au sol à portée de main. */
+  itemNear(f) {
+    return this.items.find((it) => it.onGround && !it.removed && Math.abs(it.x - f.x) < 16 && Math.abs(it.y - f.y) < 12) ?? null;
+  }
+
+  /** Armes ramassables (au sol, sur une surface sans danger). */
+  availableItems() {
+    return this.items.filter((it) => it.onGround && !it.removed && !it.thrower);
+  }
+
   // ---- Commandes -----------------------------------------------------------
 
   spawn(characterId, x, y) {
     const character = CHARACTERS[characterId];
     if (!character || !this.canSpawn(characterId)) return null;
-    const cx = Math.min(Math.max(x, this.bounds.minX), this.bounds.maxX);
-    const cy = Math.min(y, this.bounds.groundY);
-    const f = new Fighter(character, cx, cy, cx < this.width / 2 ? 1 : -1, this.effects);
+    let cx = Math.min(Math.max(x, this.bounds.minX), this.bounds.maxX);
+    // Posé au-dessus du vide : on le décale au-dessus du sol le plus proche.
+    if (!this.terrain.floorBelow(cx, y)) cx = this.terrain.nearestFloorX(cx, y);
+    const f = new Fighter(character, cx, Math.min(y, W.height - 10), cx < this.width / 2 ? 1 : -1, this);
     this.fighters.push(f);
     this.brains.set(f, new FighterBrain(f));
     if (!this.tactics.has(character.id)) this.tactics.set(character.id, new TeamTactics(character.id));
     this.#faceEachOther();
     this.bus.emit('change');
     return f;
+  }
+
+  spawnItem(weaponId, x, y, opts = {}) {
+    const weapon = WEAPONS[weaponId];
+    if (!weapon) return null;
+    if (!opts.thrower && this.items.length >= CONFIG.items.max) this.items.shift().removed = true;
+    const item = new Pickup(weapon, x, y, opts);
+    this.items.push(item);
+    return item;
+  }
+
+  takeItem(item) {
+    const i = this.items.indexOf(item);
+    if (i < 0 || item.removed) return false;
+    item.removed = true;
+    this.items.splice(i, 1);
+    return true;
   }
 
   startFight() {
@@ -130,6 +190,7 @@ export class World {
 
   clear() {
     this.fighters = [];
+    this.items = [];
     this.brains.clear();
     this.tactics.clear();
     this.effects.clear();
@@ -137,6 +198,7 @@ export class World {
     this.finished = false;
     this.lineup = null;
     this.winnerTimer = -1;
+    this.itemTimer = 3;
     this.bus.emit('change');
   }
 
@@ -157,18 +219,27 @@ export class World {
       for (const [f, brain] of this.brains) {
         if (f.alive && !f.held && f.hitstop <= 0) brain.think(dt, this);
       }
+      this.#autoDropItems(dt);
     }
 
-    for (const f of this.fighters) f.update(dt, this.bounds);
+    for (const f of this.fighters) f.update(dt);
+    for (const it of this.items) it.update(dt, this.terrain, this.bounds);
+    this.items = this.items.filter((it) => !it.removed);
 
-    resolveCombat(this.fighters, (hit) => this.#onHit(hit));
+    resolveCombat(this.fighters, (hit) => this.#onHit(hit), {
+      onClash: (c) => this.#onClash(c),
+      onShock: (f, move) => this.#onShock(f, move),
+    });
     this.#thrownImpacts();
+    this.#projectileImpacts();
+    this.#hazards();
+    this.#ringOuts();
     this.#separate();
-    this.effects.update(dt, this.bounds.groundY);
+    this.effects.update(dt, this.terrain);
     if (this.fighting) this.#checkWinner(dt);
   }
 
-  #onHit({ attacker, target, move, result, x, y }) {
+  #onHit({ attacker, target, move, result, x, y, swing }) {
     const fx = this.effects;
     const dir = attacker.facing;
     for (const brain of this.brains.values()) brain.observe({ attacker, target, result });
@@ -187,6 +258,7 @@ export class World {
       fx.sparks(x, y, target.team.color, 6 + move.shake, 240, dir);
       fx.ring(x, y, '#ffffff', 10 + move.shake * 2.5);
       fx.addShake(move.shake);
+      if (move.weapon) this.#weaponImpact(attacker, move, x, y, swing);
     }
     this.bus.emit('hit', { attacker, target, move, result });
 
@@ -195,6 +267,45 @@ export class World {
       fx.ring(x, y, target.team.color, 48);
       fx.addShake(move.shake * 2 + 4);
       this.bus.emit('ko', { fighter: target });
+    }
+  }
+
+  /** Coup de lame : trait lumineux dans le sens du geste + étincelles de métal. */
+  #weaponImpact(attacker, move, x, y, swing = { x: attacker.facing, y: 0 }) {
+    const fx = this.effects;
+    const weapon = WEAPONS[move.weapon];
+    const angle = Math.atan2(swing.y, swing.x || attacker.facing);
+    fx.slash(x, y, angle, move.iai ? 120 : 46, weapon.trail);
+    fx.sparks(x, y, '#ffd9a0', 8, 380, attacker.facing);
+    if (move.iai) fx.flash = Math.max(fx.flash, 0.22);
+    if (move.damage >= 18) fx.debris(x, y + 10, 6, '#9a8a78');
+  }
+
+  #onClash({ a, b, x, y }) {
+    const fx = this.effects;
+    fx.sparks(x, y, '#ffe9a8', 22, 420);
+    fx.sparks(x, y, '#ffffff', 10, 300);
+    fx.ring(x, y, '#ffffff', 26);
+    fx.flash = Math.max(fx.flash, 0.1);
+    fx.addShake(5);
+    this.bus.emit('hit', { attacker: a, target: b, move: a.attack.move, result: 'clash' });
+  }
+
+  /** Onde de choc du marteau : renverse tout ce qui est au sol autour de l'impact. */
+  #onShock(attacker, move) {
+    const fx = this.effects;
+    const s = move.shockwave;
+    const x = attacker.skeleton.wTip?.x ?? attacker.x + attacker.facing * 30;
+    const y = attacker.y;
+    fx.shock(x, y, WEAPONS[move.weapon]?.trail ?? '#ffffff', s.radius);
+    fx.debris(x, y, 14, '#9a8a78', 320);
+    fx.dust(x, y, 14, 0, 1.6);
+    fx.addShake(move.shake);
+    for (const e of this.fighters) {
+      if (e.team === attacker.team || !e.standing || e.invuln || e.held) continue;
+      if (Math.abs(e.x - x) > s.radius || Math.abs(e.y - y) > 20) continue;
+      const result = e.receiveHit({ facing: Math.sign(e.x - x) || 1, x, stats: attacker.stats }, shockHit(s));
+      if (result) this.#onHit({ attacker, target: e, move: shockHit(s), result, x: e.x, y: e.y - 10 });
     }
   }
 
@@ -218,6 +329,67 @@ export class World {
     }
   }
 
+  /** Armes lancées : blessent les ennemis du lanceur sur leur trajectoire. */
+  #projectileImpacts() {
+    for (const it of this.items) {
+      if (!it.dangerous) continue;
+      const { base, tip } = it.segment();
+      for (const e of this.fighters) {
+        if (!e.alive || e.team === it.thrower.team || e.invuln || e.held || it.hits.has(e)) continue;
+        if (!hitTest(base, tip, 3, e.skeleton)) continue;
+        it.hits.add(e);
+        const dir = Math.sign(it.vx) || 1;
+        const move = thrownWeaponHit(it.weapon);
+        const result = e.receiveHit({ facing: dir, x: e.x - dir * 10, stats: { power: 1 } }, move);
+        if (!result) continue;
+        this.#onHit({ attacker: it.thrower, target: e, move, result, x: it.x, y: it.y });
+        it.vx *= -0.25;
+        it.vy = -200;
+        it.thrower = null;
+        if (--it.uses <= 0) {
+          this.effects.shatter({ x: it.x, y: it.y }, it.weapon.colors.blade);
+          it.removed = true;
+        }
+        break;
+      }
+    }
+  }
+
+  /** Dangers du décor (lave). */
+  #hazards() {
+    for (const f of this.fighters) {
+      if (!f.alive || !f.onGround || f.floor?.hazard !== 'lava') continue;
+      const result = f.burn(CONFIG.fighter.lavaDamage);
+      if (result === 'ko') this.bus.emit('ko', { fighter: f });
+    }
+  }
+
+  /** Tombé dans le vide ou éjecté hors de l'écran : KO, gerbe de lumière au bord. */
+  #ringOuts() {
+    for (const f of this.fighters) {
+      if (!f.alive || f.held || !this.terrain.isOut(f.x, f.y)) continue;
+      const x = Math.min(Math.max(f.x, 4), this.width - 4);
+      const y = Math.min(Math.max(f.y - 20, 4), W.height - 4);
+      const len = Math.hypot(f.vx, f.vy) || 1;
+      this.effects.ringOut(x, y, f.team.color, f.vx / len, f.vy / len);
+      f.health = 0;
+      f.die();
+      this.bus.emit('ko', { fighter: f });
+    }
+  }
+
+  /** Pendant le combat, des armes tombent du ciel de temps en temps. */
+  #autoDropItems(dt) {
+    if (!this.autoItems) return;
+    this.itemTimer -= dt;
+    if (this.itemTimer > 0) return;
+    this.itemTimer = rand(CONFIG.items.dropInterval[0], CONFIG.items.dropInterval[1]);
+    if (this.availableItems().length >= CONFIG.items.maxAuto) return;
+    const ids = Object.keys(WEAPONS);
+    const spot = this.terrain.randomSpot(this.width * 0.1, this.width * 0.9);
+    this.spawnItem(ids[Math.floor(Math.random() * ids.length)], spot.x, -20, { spin: rand(-6, 6) });
+  }
+
   /** Empêche les combattants debout de se traverser. */
   #separate() {
     const min = CONFIG.fighter.separation;
@@ -226,6 +398,7 @@ export class World {
       for (let j = i + 1; j < list.length; j++) {
         const a = list[i];
         const b = list[j];
+        if (Math.abs(a.y - b.y) > 20) continue;
         const dx = b.x - a.x;
         const overlap = min - Math.abs(dx);
         if (overlap <= 0) continue;
@@ -262,3 +435,4 @@ export class World {
     }
   }
 }
+

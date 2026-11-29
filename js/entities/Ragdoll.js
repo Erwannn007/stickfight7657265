@@ -66,7 +66,7 @@ export class Ragdoll {
     return best;
   }
 
-  update(bounds) {
+  update(terrain, bounds) {
     const dt2 = DT * DT;
     for (const p of this.points) {
       const vx = (p.x - p.px) * R.damping;
@@ -90,21 +90,25 @@ export class Ragdoll {
         this.pinned.point.x = this.pinned.x;
         this.pinned.point.y = this.pinned.y;
       }
-      this.#collide(bounds);
+      this.#collide(terrain, bounds);
     }
   }
 
-  #collide({ minX, maxX, groundY }) {
+  #collide(terrain, { minX, maxX }) {
     for (const p of this.points) {
-      const floor = groundY - p.r;
-      if (p.y > floor) {
+      // Sols : on ne collisionne qu'en arrivant par-dessus (plateformes traversables comprises).
+      const floor = terrain.landing(p.x, p.py + p.r - 3, p.y + p.r);
+      if (floor) {
         const vy = p.y - p.py;
-        p.y = floor;
-        p.py = floor + vy * R.bounce;
-        p.px = p.x - (p.x - p.px) * R.groundFriction;
+        p.y = floor.y - p.r;
+        p.py = p.y + vy * R.bounce;
+        p.px = p.x - (p.x - p.px) * (1 - (1 - R.groundFriction) * floor.friction); // glisse sur la glace
       }
-      if (p.x < minX) { p.px = p.x; p.x = minX; }
-      if (p.x > maxX) { p.px = p.x; p.x = maxX; }
+      p.x = terrain.pushOut(p.x, p.y, p.px, 1);
+      if (terrain.walls) {
+        if (p.x < minX) { p.px = p.x; p.x = minX; }
+        if (p.x > maxX) { p.px = p.x; p.x = maxX; }
+      }
     }
   }
 

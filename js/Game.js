@@ -10,6 +10,9 @@ import { Renderer } from './render/Renderer.js';
 import { PointerInput } from './input/PointerInput.js';
 import { DragController } from './input/DragController.js';
 import { Hud } from './ui/Hud.js';
+import { MAPS, DEFAULT_MAP } from './maps/index.js';
+
+const STORAGE = { map: 'stickfight.map', autoItems: 'stickfight.autoItems' };
 
 function readSafeArea() {
   const style = getComputedStyle(document.documentElement);
@@ -17,16 +20,29 @@ function readSafeArea() {
   return { left: px('--sal'), right: px('--sar') };
 }
 
+function load(key, fallback) {
+  try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
+}
+
+function save(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* navigation privée */ }
+}
+
 export class Game {
   constructor(canvas) {
     this.bus = new EventBus();
-    this.world = new World(this.bus);
+    const savedMap = load(STORAGE.map, DEFAULT_MAP);
+    this.world = new World(this.bus, MAPS[savedMap] ? savedMap : DEFAULT_MAP);
+    this.world.autoItems = load(STORAGE.autoItems, '1') === '1';
     this.renderer = new Renderer(canvas);
     this.drag = new DragController(this.world);
-    this.selectedTeam = null;
+    this.selection = null; // { kind: 'fighter' | 'item', id }
 
     this.hud = new Hud({
-      onSelect: (id) => this.selectTeam(id),
+      onSelect: (id) => this.#select('fighter', id),
+      onSelectItem: (id) => this.#select('item', id),
+      onSelectMap: (id) => this.setMap(id),
+      onAutoItems: (on) => { this.world.autoItems = on; save(STORAGE.autoItems, on ? '1' : '0'); },
       onFight: () => this.toggleFight(),
       onReset: () => this.reset(),
       onReplay: () => this.replay(),
@@ -69,19 +85,30 @@ export class Game {
     const worldWidth = this.renderer.resize(w, h);
     const safe = readSafeArea();
     this.world.setSize(worldWidth, this.renderer.toWorldUnits(safe.left), this.renderer.toWorldUnits(safe.right));
+    this.renderer.setMap(this.world.map, this.world.terrain);
   }
 
   // ---- Actions joueur --------------------------------------------------
 
-  selectTeam(id) {
-    this.selectedTeam = this.selectedTeam === id ? null : id;
+  #select(kind, id) {
+    const same = this.selection?.kind === kind && this.selection.id === id;
+    this.selection = id && !same ? { kind, id } : null;
+    this.#syncHud();
+  }
+
+  setMap(id) {
+    this.drag.clear();
+    this.hud.hideWinner();
+    this.world.setMap(id);
+    this.renderer.setMap(this.world.map, this.world.terrain);
+    save(STORAGE.map, id);
     this.#syncHud();
   }
 
   toggleFight() {
     if (this.world.fighting) this.world.pauseFight();
     else {
-      this.selectedTeam = null;
+      if (this.selection?.kind === 'fighter') this.selection = null;
       this.world.startFight();
     }
   }
@@ -89,22 +116,22 @@ export class Game {
   reset() {
     this.drag.clear();
     this.hud.hideWinner();
-    this.selectedTeam = null;
+    this.selection = null;
     this.world.clear();
   }
 
-  /** Complète chaque équipe jusqu'au maximum, chacune de son côté de l'arène. */
+  /** Complète chaque équipe jusqu'au maximum, dans sa zone de départ de la carte. */
   fillTeams() {
     const { roster, maxPerTeam } = CONFIG.rules;
-    const { minX, maxX } = this.world.bounds;
-    const zone = (maxX - minX) / roster.length;
+    const { width, terrain, map } = this.world;
     roster.forEach((id, n) => {
+      const [a, b] = map.spawn[n % map.spawn.length];
       while (this.world.countTeam(id) < maxPerTeam) {
-        const x = minX + zone * n + zone * (0.15 + Math.random() * 0.7);
-        if (!this.world.spawn(id, x, CONFIG.world.groundY - 60 - Math.random() * 120)) break;
+        const spot = terrain.randomSpot(a * width, b * width);
+        if (!this.world.spawn(id, spot.x, spot.y - 30 - Math.random() * 60)) break;
       }
     });
-    this.selectedTeam = null;
+    this.selection = null;
     this.#syncHud();
   }
 
@@ -124,10 +151,15 @@ export class Game {
 
   #onPointerDown(p) {
     if (this.drag.tryGrab(p)) return;
-    const team = this.selectedTeam;
-    if (!team || !this.world.spawn(team, p.x, p.y)) return;
+    const sel = this.selection;
+    if (!sel) return;
+    if (sel.kind === 'item') {
+      this.world.spawnItem(sel.id, p.x, p.y, { spin: (Math.random() - 0.5) * 6 });
+      return;
+    }
+    if (!this.world.spawn(sel.id, p.x, p.y)) return;
     // Équipe pleine : on désélectionne pour éviter la confusion.
-    if (!this.world.canSpawn(team)) this.selectedTeam = null;
+    if (!this.world.canSpawn(sel.id)) this.selection = null;
     this.#syncHud();
   }
 
@@ -138,15 +170,17 @@ export class Game {
       counts[id] = this.world.countTeam(id);
       canSpawn[id] = this.world.canSpawn(id);
     }
-    if (this.selectedTeam && !canSpawn[this.selectedTeam]) this.selectedTeam = null;
+    if (this.selection?.kind === 'fighter' && !canSpawn[this.selection.id]) this.selection = null;
     this.hud.update({
-      selected: this.selectedTeam,
+      selection: this.selection,
       counts,
       canSpawn,
       canFight: this.world.canFight && !this.world.finished,
       fighting: this.world.fighting && !this.world.finished,
       empty: this.world.fighters.length === 0,
       canFill: CONFIG.rules.roster.some((id) => canSpawn[id]),
+      map: this.world.map.id,
+      autoItems: this.world.autoItems,
     });
   }
 }

@@ -23,8 +23,16 @@ export function lerpSkeleton(a, b, t) {
   for (const k of JOINTS) {
     out[k] = { x: a[k].x + (b[k].x - a[k].x) * t, y: a[k].y + (b[k].y - a[k].y) * t };
   }
+  for (const k of WEAPON_JOINTS) {
+    if (!b[k]) continue;
+    const from = a[k] ?? b[k];
+    out[k] = { x: from.x + (b[k].x - from.x) * t, y: from.y + (b[k].y - from.y) * t };
+  }
   return out;
 }
+
+/** Extrémités de l'arme tenue : wBase (pommeau) et wTip (pointe). */
+export const WEAPON_JOINTS = ['wBase', 'wTip'];
 
 const limb = (from, angle, len) => ({
   x: from.x + Math.sin(angle) * len,
@@ -38,8 +46,9 @@ const limb = (from, angle, len) => ({
  * @param {object} body                proportions du personnage
  * @param {number} spin                rotation supplémentaire (vrilles)
  * @param {number} floorY              aucun joint ne descend sous ce niveau (sol)
+ * @param {object} [weapon]            arme tenue (longueur, prise) : ajoute wBase / wTip
  */
-export function computeSkeleton(pos, p, facing, body, spin = 0, floorY = Infinity) {
+export function computeSkeleton(pos, p, facing, body, spin = 0, floorY = Infinity, weapon = null) {
   // Repère local : bassin à l'origine, regard vers +x, y vers le bas.
   const hip = { x: 0, y: 0 };
   const neck = { x: Math.sin(p.lean) * body.torso, y: -Math.cos(p.lean) * body.torso };
@@ -59,11 +68,23 @@ export function computeSkeleton(pos, p, facing, body, spin = 0, floorY = Infinit
     kneeB, footB: limb(kneeB, p.lBs, body.shin),
   };
 
+  const keys = JOINTS;
+  if (weapon) {
+    // L'arme part de la main, orientée par l'avant-bras + l'angle du poignet.
+    const a = p.aFf + p.wpn;
+    const dx = Math.sin(a);
+    const dy = Math.cos(a);
+    const hand = sk.handF;
+    sk.wBase = { x: hand.x - dx * weapon.grip, y: hand.y - dy * weapon.grip };
+    sk.wTip = { x: hand.x + dx * (weapon.length - weapon.grip), y: hand.y + dy * (weapon.length - weapon.grip) };
+  }
+  const all = weapon ? [...keys, ...WEAPON_JOINTS] : keys;
+
   const rot = p.rot + spin;
   if (rot) {
     const c = Math.cos(rot);
     const s = Math.sin(rot);
-    for (const k of JOINTS) {
+    for (const k of all) {
       const j = sk[k];
       const x = j.x;
       j.x = x * c - j.y * s;
@@ -79,7 +100,7 @@ export function computeSkeleton(pos, p, facing, body, spin = 0, floorY = Infinit
   // En l'air (anchor > 0), un corps qui tourne ne doit jamais traverser le sol.
   offY -= Math.max(0, pos.y + lowest + offY - floorY);
 
-  for (const k of JOINTS) {
+  for (const k of all) {
     const j = sk[k];
     j.x = pos.x + (j.x + p.x) * facing;
     j.y = pos.y + j.y + offY;

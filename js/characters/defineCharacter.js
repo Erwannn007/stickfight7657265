@@ -44,6 +44,8 @@ const DEFAULT_AI = {
   adaptSkill: 0.6, // s'adapter aux habitudes de l'adversaire
   cornerSkill: 0.5, // sortir d'un coin en sautant par-dessus
   teamwork: 0.7, // suivre la stratégie d'équipe (cibles, sandwich, regroupement)
+  itemSkill: 0.8, // envie d'aller ramasser une arme
+  throwSkill: 0.06, // lancer son arme sur une cible lointaine
 };
 
 const pick = (table, key, kind) => {

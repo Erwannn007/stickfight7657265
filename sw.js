@@ -4,7 +4,7 @@
  * mise à jour en arrière-plan. Incrémenter VERSION à chaque déploiement
  * pour purger les anciens caches.
  */
-const VERSION = 'v4';
+const VERSION = 'v5';
 const CACHE = `stickfight-${VERSION}`;
 
 const ASSETS = [
@@ -45,11 +45,25 @@ const ASSETS = [
   './js/entities/states.js',
   './js/input/DragController.js',
   './js/input/PointerInput.js',
+  './js/items/Pickup.js',
+  './js/items/registry.js',
+  './js/items/weapons.js',
   './js/main.js',
+  './js/maps/dojo.js',
+  './js/maps/ice.js',
+  './js/maps/index.js',
+  './js/maps/paint.js',
+  './js/maps/registry.js',
+  './js/maps/rooftops.js',
+  './js/maps/sky.js',
+  './js/maps/volcano.js',
   './js/render/Renderer.js',
+  './js/render/Weather.js',
   './js/render/drawFighter.js',
+  './js/render/drawWeapon.js',
   './js/ui/Hud.js',
   './js/world/Effects.js',
+  './js/world/Terrain.js',
   './js/world/World.js',
 ];
 

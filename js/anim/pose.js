@@ -11,6 +11,9 @@
  *  Membres (angles absolus depuis la verticale vers le bas, + = vers l'avant)
  *    aFu/aFf  bras avant : bras / avant-bras      aBu/aBf  bras arrière
  *    lFt/lFs  jambe avant : cuisse / tibia         lBt/lBs  jambe arrière
+ *  Arme
+ *    wpn      angle de l'arme par rapport à l'avant-bras avant (poignet) :
+ *             0 = dans le prolongement (estoc), 1.57 = perpendiculaire (prise en poing)
  *
  * Repères : bras tendu devant = 1.57, bras levé = 3.14, bras tendu derrière = -1.57.
  */
@@ -18,7 +21,7 @@ import { lerp, catmull } from '../core/math.js';
 
 export const POSE_KEYS = Object.freeze([
   'lean', 'head', 'x', 'lift', 'rot', 'anchor',
-  'aFu', 'aFf', 'aBu', 'aBf', 'lFt', 'lFs', 'lBt', 'lBs',
+  'aFu', 'aFf', 'aBu', 'aBf', 'lFt', 'lFs', 'lBt', 'lBs', 'wpn',
 ]);
 
 /** Pose de référence : debout, détendu. Complète toute pose partielle. */
@@ -26,6 +29,7 @@ export const NEUTRAL = Object.freeze({
   lean: 0.05, head: 0, x: 0, lift: 0, rot: 0, anchor: 0,
   aFu: 0.12, aFf: 0.3, aBu: -0.12, aBf: 0.05,
   lFt: 0.12, lFs: 0.05, lBt: -0.12, lBs: -0.18,
+  wpn: 1.57,
 });
 
 export const createPose = () => ({ ...NEUTRAL });

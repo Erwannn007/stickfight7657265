@@ -26,7 +26,9 @@
 
   <nav id="hud" class="hud">
     <div id="slots" class="slots"></div>
+    <button id="btn-items" class="btn btn-icon slot-like" type="button" aria-label="Armes">⚔️</button>
     <div class="spacer"></div>
+    <button id="btn-map" class="btn btn-icon" type="button" aria-label="Cartes">🗺️</button>
     <button id="btn-fill" class="btn" type="button" aria-label="Remplir les équipes">5v5</button>
     <button id="btn-reset" class="btn btn-icon" type="button" aria-label="Tout effacer">↺</button>
     <button id="btn-fight" class="btn btn-fight" type="button" disabled>FIGHT</button>
@@ -37,6 +39,17 @@
     <div class="banner-actions">
       <button id="btn-replay" class="btn btn-fight" type="button">REJOUER</button>
       <button id="btn-clear" class="btn" type="button">EFFACER</button>
+    </div>
+  </div>
+
+  <div id="picker" class="picker" hidden>
+    <div class="picker-panel">
+      <header>
+        <h2 id="picker-title"></h2>
+        <button id="picker-close" class="btn btn-icon" type="button" aria-label="Fermer">✕</button>
+      </header>
+      <div id="picker-grid" class="picker-grid"></div>
+      <label id="picker-option" class="picker-option"><input type="checkbox" id="auto-items"> Pluie d’armes pendant les combats</label>
     </div>
   </div>
 

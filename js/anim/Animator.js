@@ -28,6 +28,7 @@ const FOLLOW = {
   lean: [9, 1], head: [6, 0.75], x: [12, 1], lift: [14, 1], rot: [14, 1],
   aFu: [13, 0.85], aBu: [13, 0.85], aFf: [10, 0.6], aBf: [10, 0.6],
   lFt: [18, 1], lBt: [18, 1], lFs: [17, 0.95], lBs: [17, 0.95],
+  wpn: [14, 0.7], // le poignet fouette : la lame suit avec un léger retard
 };
 // Clés inversées lors d'un demi-tour (tout sauf hauteur et ancrage).
 const MIRRORED = POSE_KEYS.filter((k) => k !== 'lift' && k !== 'anchor');
@@ -39,6 +40,7 @@ const IMPULSE_D = 18;
 const compiled = new Map();
 
 function resolvePose(ref, character, base) {
+  if (ref === 'guard') return { ...base };
   if (typeof ref !== 'string') return fillPose(ref, base);
   const name = character.poses[ref] ?? ref;
   const pose = POSES[name];
@@ -54,7 +56,9 @@ export function compileClip(clipId, character) {
 
   const clip = CLIPS[clipId];
   if (!clip) throw new Error(`[anim] clip inconnu : ${clipId}`);
-  const guard = fillPose(POSES[character.poses.guard]);
+  // Garde du personnage, éventuellement modifiée par l'arme tenue.
+  let guard = fillPose(POSES[character.poses.guard]);
+  if (character.guardOverlay) guard = fillPose(character.guardOverlay, guard);
   const keys = clip.keys.map(([t, ref, over, ease]) => {
     const p = resolvePose(ref, character, guard);
     return [t, over ? fillPose(over, p) : p, EASES[ease] ?? null];
@@ -128,7 +132,22 @@ export class Animator {
     const a = compileClip(this.character.clips[nameA] ?? nameA, this.character);
     const b = compileClip(this.character.clips[nameB] ?? nameB, this.character);
     if (this.clip === a && this.clipB === b) return;
+    this.blendNames = [nameA, nameB];
     this.#start(a, b, `${nameA}+${nameB}`, blend);
+  }
+
+  /** Change de personnage (ex. arme ramassée) en gardant l'animation en cours. */
+  setCharacter(character) {
+    if (this.character === character) return;
+    this.character = character;
+    if (!this.clip) return;
+    if (this.clipB) {
+      const [a, b] = this.blendNames;
+      this.clip = null;
+      this.playBlend(a, b, { blend: 0.15 });
+    } else {
+      this.play(this.name, { restart: true, blend: 0.15, duration: this.duration, speed: this.speed });
+    }
   }
 
   #start(clip, clipB, name, blend, duration) {

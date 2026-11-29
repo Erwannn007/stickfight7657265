@@ -8,6 +8,8 @@
  *  actionable         l'IA peut donner des ordres dans cet état
  *  invuln             ne peut pas être touché (bool ou fonction)
  *  plant              pieds ancrés au sol (IK) quand ils touchent le sol
+ *  groundOnly         n'existe qu'au sol : si le sol disparaît (rebord), on passe en l'air
+ *  edgeStop           s'arrête au bord d'un vide au lieu de glisser dedans
  *  leanWithSpeed      le buste se penche avec l'accélération
  *
  * Ajouter un comportement = ajouter un état ici, sans toucher au reste.
@@ -22,6 +24,13 @@ const F = CONFIG.fighter;
 function groundActions(f) {
   const i = f.input;
   if (i.attack && f.tryAttack(i.attack)) return true;
+  if (i.drop) { i.drop = false; if (f.dropThrough()) return true; }
+  if (i.pickup) {
+    i.pickup = false;
+    const item = !f.weapon && f.world.itemNear(f);
+    if (item) { f.change('pickup', { item }); return true; }
+  }
+  if (i.throwWeapon) { i.throwWeapon = false; if (f.weapon) { f.change('weaponthrow'); return true; } }
   if (i.jump) { i.jump = false; f.change('jumpsquat'); return true; }
   if (i.dash) { i.dash = false; f.change('dash'); return true; }
   if (i.block) { f.change('block'); return true; }
@@ -45,8 +54,10 @@ function flinch(f, force, { head = -12, lean = -4 } = {}) {
 export const STATES = {
   // ---- Locomotion ---------------------------------------------------------
   idle: {
+    edgeStop: true,
     actionable: true,
     plant: true,
+    groundOnly: true,
     leanWithSpeed: true,
     enter(f) { f.anim.play(f.cheering ? 'victory' : 'idle', { blend: 0.14 }); },
     update(f, dt) {
@@ -61,6 +72,7 @@ export const STATES = {
   move: {
     actionable: true,
     leanWithSpeed: true,
+    groundOnly: true,
     enter(f) { f.anim.playBlend('walk', 'run', { blend: 0.12 }); },
     update(f, dt) {
       const i = f.input;
@@ -86,7 +98,9 @@ export const STATES = {
   },
 
   skid: {
+    edgeStop: true,
     leanWithSpeed: true,
+    groundOnly: true,
     enter(f) {
       f.anim.play('skid', { restart: true });
       f.anim.impulse('lean', -3);
@@ -121,7 +135,9 @@ export const STATES = {
 
   // ---- Saut ---------------------------------------------------------------
   jumpsquat: {
+    edgeStop: true,
     plant: true,
+    groundOnly: true,
     enter(f) { f.anim.play('jump_squat', { restart: true }); },
     update(f, dt) {
       f.friction(dt, 4);
@@ -139,6 +155,7 @@ export const STATES = {
     update(f, dt) {
       const i = f.input;
       if (i.attack && f.tryAttack(i.attack)) return;
+      if (i.jump) { i.jump = false; f.airJump(); }
       // Contrôle en l'air : on peut freiner/infléchir, mais pas dépasser l'élan d'une course.
       if (i.move) {
         const target = i.move * f.stats.airSpeed;
@@ -152,7 +169,9 @@ export const STATES = {
   },
 
   land: {
+    edgeStop: true,
     plant: true,
+    groundOnly: true,
     enter(f, { hard = false }) {
       f.anim.play(hard ? 'land_hard' : 'land', { restart: true });
       f.anim.impulse('lean', hard ? 7 : 3);
@@ -169,6 +188,7 @@ export const STATES = {
 
   // ---- Attaque ------------------------------------------------------------
   attack: {
+    edgeStop: true,
     plant: true,
     enter(f, { move, chain }) {
       f.attack = { move, time: 0, hasHit: false, lunged: false };
@@ -183,6 +203,8 @@ export const STATES = {
 
       if (m.lunge && !a.lunged && p >= m.lunge.at) {
         a.lunged = true;
+        // Pas d'élan au bord du vide.
+        if (!f.world.terrain.safePath(f.x, f.y, f.facing, 40)) return;
         // Garde l'élan d'une course : attaque en courant.
         f.vx = f.facing * Math.max(m.lunge.speed, f.vx * f.facing);
       }
@@ -199,8 +221,10 @@ export const STATES = {
 
   // ---- Défense ------------------------------------------------------------
   block: {
+    edgeStop: true,
     actionable: true,
     plant: true,
+    groundOnly: true,
     enter(f) { f.anim.play('block', { blend: 0.05 }); },
     update(f, dt) {
       f.friction(dt, F.groundFriction);
@@ -210,7 +234,9 @@ export const STATES = {
   },
 
   blockstun: {
+    edgeStop: true,
     plant: true,
+    groundOnly: true,
     enter(f) {
       f.anim.play('block_hit', { restart: true });
       f.anim.impulse('lean', -5);
@@ -222,7 +248,9 @@ export const STATES = {
   },
 
   guardbreak: {
+    edgeStop: true,
     plant: true,
+    groundOnly: true,
     enter(f) {
       f.anim.play('guard_break', { restart: true, duration: 0.9 });
       f.anim.impulse('head', -10);
@@ -239,6 +267,7 @@ export const STATES = {
   // ---- Coups encaissés ----------------------------------------------------
   hurt: {
     plant: true,
+    groundOnly: true,
     enter(f, { time, height, back = false, force = 1 }) {
       const low = height === 'low';
       // Frappé de dos, au ventre ou au visage : réactions différentes, plusieurs variantes.
@@ -270,6 +299,14 @@ export const STATES = {
     update(f, dt) {
       f.spin += f.spinRate * dt;
       f.spinRate *= Math.exp(-0.6 * dt);
+      // Rattrapage en l'air : un double saut fait sortir de la vrille.
+      if (f.stateTime > F.recoverTime && f.input.jump && f.airJumps > 0) {
+        f.input.jump = false;
+        f.spinRate = 0;
+        f.thrower = null;
+        f.change('air');
+        f.airJump();
+      }
     },
     land(f, impact) {
       // Premier contact violent : rebond.
@@ -289,6 +326,7 @@ export const STATES = {
 
   knockdown: {
     invuln: true,
+    groundOnly: true,
     enter(f) {
       // On retombe du côté le plus proche de la rotation actuelle (dos ou ventre).
       f.spin = wrapAngle(f.spin);
@@ -307,7 +345,9 @@ export const STATES = {
   },
 
   getup: {
+    edgeStop: true,
     invuln: true,
+    groundOnly: true,
     enter(f) { f.anim.play(`getup_${f.lieSide}`, { restart: true, duration: F.getupTime }); },
     update(f, dt) {
       f.spin *= Math.exp(-14 * dt);
@@ -323,6 +363,7 @@ export const STATES = {
   // Le lanceur tient la victime un instant (le temps qu'elle tente de se dégager),
   // puis joue sa projection. La victime est portée entre ses mains.
   grabbing: {
+    edgeStop: true,
     plant: true,
     enter(f, { victim }) {
       f.anim.play('grab_hold');
@@ -335,7 +376,7 @@ export const STATES = {
       f.friction(dt, F.groundFriction);
       f.carry(victim, 0);
       if (f.stateTime < F.grabHold) return;
-      const ids = f.character.moveset.throws;
+      const ids = f.moveset.throws;
       const id = ids.includes(f.input.throwId) ? f.input.throwId : pickOne(ids);
       f.input.throwId = null;
       f.change('throwing', { victim, thr: THROWS[id], released: false });
@@ -344,6 +385,7 @@ export const STATES = {
   },
 
   throwing: {
+    edgeStop: true,
     plant: true,
     enter(f, { thr }) { f.anim.play(thr.clipId, { restart: true, duration: thr.duration }); },
     update(f, dt) {
@@ -385,6 +427,8 @@ export const STATES = {
   },
 
   grabbreak: {
+    edgeStop: true,
+    groundOnly: true,
     enter(f, { dir }) {
       f.vx = dir * 240;
       f.anim.play('grab_break', { restart: true });
@@ -392,6 +436,32 @@ export const STATES = {
     update(f, dt) {
       f.friction(dt, 6);
       if (f.stateTime >= 0.35) f.change('idle');
+    },
+  },
+
+  // ---- Armes ----------------------------------------------------------------
+  pickup: {
+    edgeStop: true,
+    plant: true,
+    groundOnly: true,
+    enter(f) { f.anim.play('pickup', { restart: true }); },
+    update(f, dt) {
+      f.friction(dt, F.groundFriction);
+      const { item } = f.stateData;
+      if (!f.weapon && f.stateTime >= 0.12 && !item.removed && f.world.takeItem(item)) f.equip(item.weapon, item.uses);
+      if (f.stateTime >= 0.26) f.change('idle');
+    },
+  },
+
+  weaponthrow: {
+    edgeStop: true,
+    plant: true,
+    groundOnly: true,
+    enter(f) { f.anim.play('weapon_throw', { restart: true }); },
+    update(f, dt) {
+      f.friction(dt, F.groundFriction);
+      if (f.weapon && f.stateTime >= 0.2) f.throwWeapon();
+      if (f.stateTime >= 0.4) f.change('idle');
     },
   },
 

@@ -126,6 +126,98 @@ html, body {
   box-shadow: 0 4px 0 #22273a;
 }
 
+.slot-like {
+  width: var(--slot);
+  height: var(--slot);
+  font-size: 22px;
+  padding: 4px;
+}
+
+.slot-like.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+  transform: translateY(-3px);
+}
+
+.slot-like canvas { width: 100%; height: 100%; display: block; }
+
+/* ---- Sélecteurs (cartes, armes) ---------------------------------------- */
+
+.picker {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(10px + var(--sat)) calc(16px + var(--sar)) calc(10px + var(--sab)) calc(16px + var(--sal));
+  background: rgba(6, 8, 14, 0.7);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  animation: pop 0.2s ease-out;
+}
+
+.picker[hidden], .picker-option[hidden] { display: none; }
+
+.picker-panel {
+  width: min(760px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: #171c29;
+  touch-action: pan-y;
+}
+
+.picker-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.picker-panel h2 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: 0.03em; }
+.picker-panel .btn { height: 36px; width: 36px; font-size: 16px; }
+
+.picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 10px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+}
+
+.card:active { transform: scale(0.97); }
+.card.active { border-color: var(--accent); }
+.card.wide { grid-column: span 2; }
+.card canvas { width: 64px; height: 64px; border-radius: 8px; }
+.card.wide canvas { width: 160px; height: 90px; }
+.card strong { font-size: 13px; }
+.card small { font-size: 10.5px; color: #9aa3b8; line-height: 1.25; }
+
+.picker-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 13px;
+}
+
+.picker-option input { width: 18px; height: 18px; accent-color: var(--accent); }
+
 /* ---- Messages -------------------------------------------------------- */
 
 .hint {

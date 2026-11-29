@@ -1,6 +1,6 @@
 /**
  * Un combattant : physique (point de contact au sol), état courant,
- * animation, santé/garde, réception des coups, ragdoll à la mort.
+ * animation, santé/garde, armes, réception des coups, ragdoll à la mort.
  *
  * Le Fighter ne prend aucune décision : il exécute `input`
  * (rempli par l'IA, ou demain par un joueur).
@@ -10,6 +10,7 @@ import { rand, approach, clamp } from '../core/math.js';
 import { Animator } from '../anim/Animator.js';
 import { FootIK } from '../anim/FootIK.js';
 import { MOVES } from '../combat/moves/index.js';
+import { armedCharacter } from '../items/registry.js';
 import { computeSkeleton, JOINTS } from './skeleton.js';
 import { Ragdoll } from './Ragdoll.js';
 import { STATES } from './states.js';
@@ -18,15 +19,17 @@ const F = CONFIG.fighter;
 const G = CONFIG.world.gravity;
 const TRAIL_LEN = 4;
 const TRAIL_STEP = 1 / 60;
+const SLASH_LEN = 9;
 
 let nextId = 1;
 
 export class Fighter {
-  constructor(character, x, y, facing, effects) {
+  constructor(character, x, y, facing, world) {
     this.id = nextId++;
     this.character = character;
     this.team = character;
-    this.fx = effects;
+    this.world = world;
+    this.fx = world.effects;
 
     this.x = x;
     this.y = y;
@@ -35,6 +38,11 @@ export class Fighter {
     this.facing = facing;
     this.lastFacing = facing;
     this.onGround = false;
+    this.floor = null;
+    this.airJumps = world.map.physics.airJumps;
+    this.dropTimer = 0;
+    this.flipT = 0;
+    this.burnT = 0;
 
     // Légère variation pour que deux clones ne soient pas identiques.
     const s = character.stats;
@@ -44,11 +52,16 @@ export class Fighter {
     this.maxGuard = s.guard;
     this.guard = s.guard;
 
-    this.input = { move: 0, run: false, face: 0, jump: false, attack: null, block: false, dash: false, tech: false, throwId: null };
+    this.input = {
+      move: 0, run: false, face: 0, jump: false, attack: null, block: false, dash: false,
+      tech: false, throwId: null, drop: false, pickup: false, throwWeapon: false,
+    };
     this.grabber = null;
     this.thrower = null; // lanceur, tant que le corps projeté peut percuter quelqu'un
     this.bowled = new Set();
-    this.bounds = null;
+    this.weapon = null;
+    this.weaponUses = 0;
+    this.slashTrail = [];
     this.anim = new Animator(character);
     this.ik = new FootIK();
     this.additive = { lean: 0 };
@@ -85,6 +98,8 @@ export class Fighter {
     const v = STATES[this.state].invuln;
     return typeof v === 'function' ? v(this) : !!v;
   }
+  /** Coups disponibles : ceux de l'arme tenue, sinon ceux du personnage. */
+  get moveset() { return this.weapon?.moveset ?? this.character.moveset; }
   /** Debout et au sol (pour la séparation des corps). */
   get standing() {
     return this.alive && this.onGround && !['knockdown', 'getup', 'grabbed'].includes(this.state);
@@ -93,7 +108,7 @@ export class Fighter {
   get grabbable() {
     if (!this.alive || !this.onGround || this.invuln || this.held) return false;
     if (this.state === 'attack') return !this.isAttackActive;
-    return ['idle', 'move', 'block', 'blockstun', 'land', 'skid', 'hurt', 'guardbreak', 'jumpsquat'].includes(this.state);
+    return ['idle', 'move', 'block', 'blockstun', 'land', 'skid', 'hurt', 'guardbreak', 'jumpsquat', 'pickup'].includes(this.state);
   }
   get attackProgress() { return this.attack ? this.attack.time / this.attack.move.duration : 0; }
   get isAttackActive() {
@@ -111,8 +126,17 @@ export class Fighter {
     STATES[state].enter?.(this, data);
   }
 
-  friction(dt, k) { this.vx *= Math.exp(-k * dt); }
-  accelerate(target, accel, dt) { this.vx = approach(this.vx, target, accel * dt); }
+  /** Frottement, réduit sur un sol glissant. */
+  friction(dt, k) {
+    const grip = this.onGround && this.floor ? this.floor.friction : 1;
+    this.vx *= Math.exp(-k * grip * dt);
+  }
+
+  accelerate(target, accel, dt) {
+    const grip = this.onGround && this.floor ? Math.max(0.3, this.floor.friction) : 1;
+    this.vx = approach(this.vx, target, accel * grip * dt);
+  }
+
   turnToInput() { if (this.input.face) this.facing = this.input.face; }
 
   /** Oriente sans animation de demi-tour (placement initial). */
@@ -131,20 +155,93 @@ export class Fighter {
   tryAttack(id, chain = false) {
     const move = MOVES[id];
     if (!move || move.air === this.onGround) return false;
+    if (move.weapon && move.weapon !== this.weapon?.id) return false;
     if (!chain && this.cooldown > 0) return false;
     this.cooldown = 0.08;
     this.change('attack', { move, chain });
     return true;
   }
 
+  /** Se laisser tomber d'une plateforme traversable. */
+  dropThrough() {
+    if (!this.onGround || !this.floor?.oneWay) return false;
+    this.dropTimer = 0.25;
+    this.onGround = false;
+    this.y += 1;
+    this.change('air');
+    return true;
+  }
+
+  /** Double saut avec salto avant. */
+  airJump() {
+    if (this.airJumps <= 0) return false;
+    this.airJumps--;
+    this.vy = -this.stats.jumpPower * 0.85;
+    this.vx += this.input.move * 60;
+    this.flipT = 0.0001;
+    this.anim.play('jump_rise', { restart: true });
+    this.fx.ring(this.x, this.y + 2, 'rgba(255,255,255,0.8)', 14);
+    this.fx.dust(this.x, this.y, 4, 0, 0.7);
+    return true;
+  }
+
+  // ---- Armes ----------------------------------------------------------------
+
+  equip(weapon, uses) {
+    this.weapon = weapon;
+    this.weaponUses = uses;
+    this.anim.setCharacter(armedCharacter(this.character, weapon));
+    this.fx.sparks(this.skeleton.handF.x, this.skeleton.handF.y, weapon.trail, 8, 120);
+  }
+
+  unequip() {
+    this.weapon = null;
+    this.slashTrail = [];
+    this.anim.setCharacter(this.character);
+  }
+
+  /** Lâche l'arme : elle vole avec la vitesse donnée. */
+  dropWeapon(vx, vy, spin = 10) {
+    if (!this.weapon) return null;
+    const hand = this.skeleton.handF;
+    const item = this.world.spawnItem(this.weapon.id, hand.x, hand.y, { vx, vy, spin, uses: this.weaponUses });
+    this.unequip();
+    return item;
+  }
+
+  /** Lance l'arme vers l'avant : devient un projectile. */
+  throwWeapon() {
+    if (!this.weapon) return;
+    const hand = this.skeleton.handF;
+    this.world.spawnItem(this.weapon.id, hand.x, hand.y - 4, {
+      vx: this.facing * 720, vy: -110, spin: this.facing * 24, uses: this.weaponUses, thrower: this,
+    });
+    this.unequip();
+  }
+
+  /** Un coup porté avec l'arme l'use ; à zéro, elle se brise. */
+  wearWeapon() {
+    if (!this.weapon || --this.weaponUses > 0) return;
+    const sk = this.skeleton;
+    this.fx.shatter(sk.wTip ?? sk.handF, this.weapon.colors.blade);
+    this.unequip();
+  }
+
   // ---- Événements extérieurs ----------------------------------------------
+
+  /** Multiplicateur d'éjection de la carte (plus on est blessé, plus on vole loin). */
+  #knockScale() {
+    const { knockback, percent } = this.world.map.physics;
+    // Courbe progressive : les premiers coups éjectent peu, un combattant à bout de forces vole loin.
+    return knockback * (percent ? 1 + (1 - this.health / this.maxHealth) ** 1.6 * 1.5 : 1);
+  }
 
   /** @returns {'hit'|'block'|'guardbreak'|'ko'|null} */
   receiveHit(attacker, move) {
     if (!this.alive || this.invuln) return null;
     const dir = attacker.facing;
     const facingAttacker = Math.sign(attacker.x - this.x) !== -this.facing;
-    const k = 1 / this.stats.weight;
+    const k = (1 / this.stats.weight) * (attacker.weapon?.weight ?? 1);
     const force = move.damage / 10;
 
     if ((this.state === 'block' || this.state === 'blockstun') && facingAttacker) {
@@ -166,8 +263,9 @@ export class Fighter {
     this.flash = 0.1;
     this.hitstop = move.hitstop;
     this.jitter = move.hitstop;
-    const kbx = move.knockback.x * k;
-    const kby = move.knockback.y * k;
+    const scale = k * this.#knockScale();
+    const kbx = move.knockback.x * scale;
+    const kby = move.knockback.y * scale;
     this.vx = dir * kbx;
 
     if (this.health <= 0) {
@@ -180,6 +278,7 @@ export class Fighter {
     if (move.reaction !== 'hurt') {
       this.vy = -kby;
       this.onGround = false;
+      if (this.weapon && Math.random() < this.weapon.dropChance) this.dropWeapon(this.vx * 0.4, -320, 14);
       // Frappé de face : bascule en arrière (rotation négative), de dos : en avant.
       const back = this.facing === -dir ? -1 : 1;
       const rate = move.reaction === 'knockdown' ? 9 : 6 + kbx / 60;
@@ -191,6 +290,22 @@ export class Fighter {
     } else {
       this.change('hurt', { time: move.hitstun, height: move.height, back: !facingAttacker, force });
     }
+    return 'hit';
+  }
+
+  /** Brûlure (lave) : dégâts, projeté en l'air en flammes. */
+  burn(damage) {
+    if (!this.alive || this.burnT > 0 || this.state === 'held') return false;
+    this.health = Math.max(0, this.health - damage);
+    this.burnT = 0.9;
+    this.flash = 0.15;
+    this.vx = rand(-160, 160);
+    this.vy = -760;
+    this.onGround = false;
+    this.fx.fire(this.x, this.y - 10, 26);
+    this.fx.addShake(5);
+    if (this.health <= 0) { this.die(); return 'ko'; }
+    this.change('launched', { spinRate: rand(-8, 8), force: 1.5 });
     return 'hit';
   }
 
@@ -211,7 +326,7 @@ export class Fighter {
     const body = victim.character.body;
     const hipH = (body.thigh + body.shin) * 0.97;
     victim.x = (sk.handF.x + sk.handB.x) / 2 + this.facing * 4;
-    victim.y = Math.min((sk.handF.y + sk.handB.y) / 2 + hipH, this.bounds.groundY);
+    victim.y = Math.min((sk.handF.y + sk.handB.y) / 2 + hipH, this.y);
     victim.vx = this.vx;
     victim.vy = 0;
     // La rotation est exprimée dans le repère de la victime, qui fait face au lanceur.
@@ -221,8 +336,9 @@ export class Fighter {
   /** Lâché par une projection. */
   thrownBy(thrower, thr) {
     this.grabber = null;
-    this.vx = thrower.facing * thr.velocity.x;
-    this.vy = -thr.velocity.y;
+    const scale = this.#knockScale();
+    this.vx = thrower.facing * thr.velocity.x * scale;
+    this.vy = -thr.velocity.y * scale;
     this.onGround = false;
     this.health = Math.max(0, this.health - ((thr.damage * thrower.stats.power) / this.stats.defense));
     this.flash = 0.1;
@@ -252,6 +368,7 @@ export class Fighter {
   }
 
   die() {
+    if (this.weapon) this.dropWeapon(this.vx * 0.5, this.vy * 0.5 - 120, 12);
     this.ragdoll = new Ragdoll(this.skeleton, this.prevSkeleton, this.vx, this.vy);
     this.change('dead');
   }
@@ -276,14 +393,19 @@ export class Fighter {
 
   // ---- Simulation ----------------------------------------------------------
 
-  update(dt, bounds) {
+  update(dt) {
+    const { terrain, bounds } = this.world;
     this.prevSkeleton = this.skeleton;
-    this.bounds = bounds;
     this.flash = Math.max(0, this.flash - dt);
     this.jitter = Math.max(0, this.jitter - dt);
+    if (this.burnT > 0) {
+      this.burnT -= dt;
+      if (Math.random() < 0.5) this.fx.fire(this.skeleton.hip.x, this.skeleton.hip.y, 1);
+    }
 
     if (this.state === 'dead') {
-      this.ragdoll.update(bounds);
+      if (terrain.isOut(this.skeleton.hip.x, this.skeleton.hip.y)) return;
+      this.ragdoll.update(terrain, bounds);
       this.skeleton = this.ragdoll.toSkeleton();
       this.#recordTrail(dt, false);
       return;
@@ -296,6 +418,7 @@ export class Fighter {
 
     this.stateTime += dt;
     this.cooldown -= dt;
+    this.dropTimer -= dt;
     if (this.state !== 'block' && this.state !== 'blockstun') {
       this.guard = Math.min(this.maxGuard, this.guard + F.guardRegen * dt);
     }
@@ -304,7 +427,9 @@ export class Fighter {
       STATES.grabbed.update(this, dt);
     } else if (this.state !== 'held') {
       STATES[this.state].update(this, dt);
-      this.#physics(dt, bounds);
+      this.#physics(dt, terrain, bounds);
+      // Sorti d'un rebord en marchant : on tombe.
+      if (!this.onGround && STATES[this.state].groundOnly) this.change('air');
     }
 
     // Demi-tour : la pose est mise en miroir puis l'inertie fait tourner le corps.
@@ -313,14 +438,32 @@ export class Fighter {
       this.anim.flip();
       this.spin = -this.spin;
     }
+    this.#updateSpin(dt);
 
     const st = STATES[this.state];
     const body = this.character.body;
     this.#updateAccelLean(dt, !!st.leanWithSpeed);
     const pose = this.anim.update(dt, this.phase, this.additive);
-    this.skeleton = computeSkeleton(this, pose, this.facing, body, this.spin, bounds.groundY);
-    this.ik.apply(this.skeleton, dt, this.onGround && !!st.plant, bounds.groundY, body, this.facing);
+    const floorY = this.onGround ? this.y : (terrain.floorBelow(this.x, this.y - 30)?.y ?? Infinity);
+    this.skeleton = computeSkeleton(this, pose, this.facing, body, this.spin, floorY, this.weapon);
+    this.ik.apply(this.skeleton, dt, this.onGround && !!st.plant, this.y, body, this.facing);
     this.#recordTrail(dt, this.#isFast());
+    this.#recordSlash();
+  }
+
+  /** Salto du double saut, et retour progressif à l'endroit hors des vrilles. */
+  #updateSpin(dt) {
+    if (this.flipT > 0) {
+      this.flipT += dt;
+      const t = Math.min(1, this.flipT / 0.42);
+      this.spin = (1 - (1 - t) ** 3) * Math.PI * 2;
+      if (t >= 1 || this.onGround) { this.flipT = 0; this.spin = 0; }
+      return;
+    }
+    if (!['launched', 'knockdown', 'getup', 'grabbed', 'held'].includes(this.state) && this.spin) {
+      this.spin *= Math.exp(-18 * dt);
+      if (Math.abs(this.spin) < 0.01) this.spin = 0;
+    }
   }
 
   /** Le buste se penche quand on accélère, se redresse quand on freine. */
@@ -332,25 +475,47 @@ export class Fighter {
     this.additive.lean = this.accelLean;
   }
 
-  #physics(dt, { minX, maxX, groundY }) {
+  #physics(dt, terrain, bounds) {
+    const prevX = this.x;
+    const prevY = this.y;
     this.vy += G * dt;
     this.x += this.vx * dt;
     this.y += this.vy * dt;
 
-    if (this.y >= groundY) {
-      this.y = groundY;
-      const impact = this.vy;
-      this.vy = 0;
-      if (!this.onGround) {
+    if (this.onGround) {
+      // On suit le sol tant qu'il existe sous les pieds.
+      const floor = terrain.floorAt(this.x, prevY, 3);
+      if (floor && !(this.dropTimer > 0 && floor.oneWay)) {
+        this.y = floor.y;
+        this.vy = 0;
+        this.floor = floor;
+      } else if (STATES[this.state].edgeStop && this.dropTimer <= 0) {
+        // Au bord du vide : on s'arrête net au lieu de glisser dedans.
+        this.x = prevX;
+        this.y = prevY;
+        this.vx = 0;
+        this.vy = 0;
+      } else {
+        this.onGround = false;
+        this.floor = null;
+      }
+    } else if (this.vy >= 0) {
+      const floor = terrain.landing(this.x, prevY, this.y, this.dropTimer > 0);
+      if (floor) {
+        const impact = this.vy;
+        this.y = floor.y;
+        this.vy = 0;
         this.onGround = true;
+        this.floor = floor;
+        this.airJumps = this.world.map.physics.airJumps;
         STATES[this.state].land?.(this, impact);
       }
-    } else {
-      this.onGround = false;
     }
 
-    if (this.x < minX || this.x > maxX) {
-      this.x = this.x < minX ? minX : maxX;
+    this.x = terrain.pushOut(this.x, this.y, prevX);
+
+    if (terrain.walls && (this.x < bounds.minX || this.x > bounds.maxX)) {
+      this.x = this.x < bounds.minX ? bounds.minX : bounds.maxX;
       if (this.state === 'launched' && Math.abs(this.vx) > F.wallBounceSpeed) {
         this.vx *= -0.5;
         this.spinRate *= -0.8;
@@ -377,13 +542,27 @@ export class Fighter {
     this.trailClock += dt;
     if (this.trailClock < TRAIL_STEP) return;
     this.trailClock = 0;
-    if (fast) {
+    if (fast && !this.weapon) {
       const snap = new Float32Array(JOINTS.length * 2);
       JOINTS.forEach((k, i) => { snap[i * 2] = this.skeleton[k].x; snap[i * 2 + 1] = this.skeleton[k].y; });
       this.trail.push(snap);
       if (this.trail.length > TRAIL_LEN) this.trail.shift();
     } else if (this.trail.length) {
       this.trail.shift();
+    }
+  }
+
+  /** Traînée de lame : positions récentes de l'arme pendant un coup. */
+  #recordSlash() {
+    const sk = this.skeleton;
+    const a = this.attack;
+    const swinging = a?.move.weapon && this.attackProgress > a.move.active[0] - 0.12 && this.attackProgress < a.move.active[1] + 0.06;
+    if (swinging && sk.wTip) {
+      const hand = sk.handF;
+      this.slashTrail.push({ mx: (hand.x + sk.wTip.x) / 2, my: (hand.y + sk.wTip.y) / 2, tx: sk.wTip.x, ty: sk.wTip.y });
+      if (this.slashTrail.length > SLASH_LEN) this.slashTrail.shift();
+    } else if (this.slashTrail.length) {
+      this.slashTrail.splice(0, 2);
     }
   }
 }

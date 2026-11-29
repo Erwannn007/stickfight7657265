@@ -53,6 +53,7 @@ registerClip({ id: 'dash_back', duration: 0.3, blend: 0.04, keys: [[0, 'dash_pus
 // ---- Idle / garde / victoire par style ----------------------------------------
 registerClip({ id: 'idle_boxer', duration: 0.72, loop: true, interp: 'catmull', keys: [[0, 'guard'], [0.25, 'boxer_guard_low'], [0.5, 'boxer_guard_shift'], [0.75, 'boxer_guard_low']] });
 registerClip({ id: 'idle_ninja', duration: 2.0, loop: true, interp: 'catmull', keys: [[0, 'guard'], [0.33, 'ninja_guard_sway'], [0.66, 'ninja_guard_low']] });
+registerClip({ id: 'idle_armed', duration: 1.4, loop: true, interp: 'catmull', keys: [[0, 'guard'], [0.5, 'guard', { lift: -1.2 }]] });
 registerClip({ id: 'idle_neutral', duration: 2.2, loop: true, interp: 'catmull', keys: [[0, 'guard'], [0.5, 'guard', { lean: 0.09, aFu: 0.17, aBu: -0.08 }]] });
 registerClip({ id: 'block', duration: 0.2, blend: 0.05, keys: [[0, 'block']] });
 registerClip({ id: 'block_hit', duration: 0.18, blend: 0.02, keys: [[0, 'block', { lean: -0.15, head: 0.05, x: -3 }], [1, 'block']] });
@@ -81,4 +82,6 @@ registerClip({ id: 'getup_front', duration: 1, blend: 0.08, keys: [[0, 'lie_fron
 registerClip({ id: 'guard_break', duration: 1, blend: 0.03, keys: [[0, 'guard_break_fling'], [0.2, 'guard_break_fling'], [0.4, 'dizzy_left'], [0.6, 'dizzy_right'], [0.8, 'dizzy_left'], [1, 'guard']] });
 registerClip({ id: 'grabbed', duration: 0.36, loop: true, interp: 'catmull', blend: 0.05, keys: [[0, 'grabbed_a'], [0.5, 'grabbed_b']] });
 registerClip({ id: 'grab_break', duration: 0.35, blend: 0.03, keys: [[0, 'grab_break_push'], [0.5, 'grab_break_push'], [1, 'guard']] });
+registerClip({ id: 'pickup', duration: 0.26, blend: 0.05, keys: [[0, 'guard'], [0.45, { lean: 0.85, head: -0.3, aFu: 0.35, aFf: 0.2, aBu: 0.1, aBf: 0.4, lFt: 1.1, lFs: -0.3, lBt: 0.4, lBs: -1.1 }], [1, 'guard']] });
+registerClip({ id: 'weapon_throw', duration: 0.4, blend: 0.04, keys: [[0, 'guard'], [0.35, { lean: -0.3, aFu: 2.8, aFf: 3.4, aBu: 1.2, aBf: 1.6 }], [0.5, { lean: 0.5, x: 4, aFu: 1.5, aFf: 1.3, aBu: -0.6, aBf: -0.2, lFt: 0.7, lBt: -0.6, lBs: -0.6 }, null, 'in'], [1, 'guard', null, 'out']] });
 registerClip({ id: 'held', duration: 0.5, loop: true, interp: 'catmull', blend: 0.08, keys: [[0, 'held_a'], [0.33, 'held_c'], [0.66, 'held_b']] });

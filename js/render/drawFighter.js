@@ -1,5 +1,6 @@
 /** Dessin d'un stickman à partir de son squelette (animé ou ragdoll). */
 import { JOINTS } from '../entities/skeleton.js';
+import { drawWeapon, drawSlashTrail } from './drawWeapon.js';
 
 const J = Object.fromEntries(JOINTS.map((k, i) => [k, i * 2]));
 
@@ -55,9 +56,13 @@ function drawTrail(ctx, f) {
   ctx.globalAlpha = 1;
 }
 
-function drawShadow(ctx, sk, groundY) {
+/** Ombre projetée sur le premier sol sous le combattant (rien au-dessus du vide). */
+function drawShadow(ctx, sk, terrain) {
   const x = sk.hip.x;
   const lowest = Math.max(sk.footF.y, sk.footB.y, sk.hip.y);
+  const floor = terrain.floorBelow(x, lowest - 2);
+  if (!floor) return;
+  const groundY = floor.y;
   const k = Math.max(0.25, 1 - Math.max(0, groundY - lowest) / 200);
   ctx.fillStyle = `rgba(0,0,0,${0.35 * k})`;
   ctx.beginPath();
@@ -80,17 +85,21 @@ function drawBars(ctx, f, sk) {
   ctx.fillRect(x, y + 4, w * guard, 1.5);
 }
 
-export function drawFighter(ctx, f, { groundY, showBars }, sk = f.skeleton) {
+export function drawFighter(ctx, f, { terrain, showBars }, sk = f.skeleton) {
   const ox = f.jitter > 0 ? (Math.random() - 0.5) * 3 : 0;
   if (ox) ctx.translate(ox, 0);
 
-  drawShadow(ctx, sk, groundY);
+  drawShadow(ctx, sk, terrain);
   drawTrail(ctx, f);
   const color = f.flash > 0 ? '#ffffff' : f.alive ? f.team.color : f.team.dark;
   const back = f.alive ? f.team.dark : '#2a2f3d';
   ctx.globalAlpha = f.alive ? 1 : 0.85;
   drawSkeleton(ctx, sk, color, back, f.character.body.lineWidth);
   ctx.globalAlpha = 1;
+  if (f.weapon && sk.wTip) {
+    drawSlashTrail(ctx, f.slashTrail, f.weapon.trail);
+    drawWeapon(ctx, f.weapon, sk.wBase, sk.wTip, f.facing);
+  }
   if (showBars && f.alive) drawBars(ctx, f, sk);
 
   if (ox) ctx.translate(-ox, 0);

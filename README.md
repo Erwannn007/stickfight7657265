@@ -10,6 +10,9 @@ Bac à sable 2D de combat de stickmen, jouable en mode paysage et installable su
 
 Tu peux aussi attraper les stickmen au doigt et les lancer (assez fort, ils partent en vrille).
 
+- 🗺️ choisit la **carte** (5 cartes, le choix est mémorisé).
+- ⚔️ choisit une **arme** à poser dans le décor ; l'option « Pluie d'armes » en fait tomber pendant les combats.
+
 **Installer sur iPhone** : ouvre la page GitHub Pages dans Safari → bouton Partager → « Sur l'écran d'accueil ».
 
 ## Lancer en local
@@ -49,8 +52,11 @@ js/
   ai/FighterBrain.js    IA individuelle (réflexes, décisions notées, déplacement)
   ai/TeamTactics.js     stratégie d'équipe (mode, cibles, sandwich, secours, repli)
   tools/viewer.js       visualiseur d'animations (viewer.html)
-  world/                World (règles, simulation), Effects (particules)
-  render/, input/, ui/
+  world/                World (règles, simulation), Terrain (sols, plateformes, vide), Effects
+  maps/                 cartes : registre, outils de dessin, une carte par fichier
+  items/                armes : registre + coups (weapons.js), objet au sol / projectile (Pickup.js)
+  render/               Renderer (calques), drawFighter, drawWeapon, Weather (ambiance)
+  input/, ui/
 ```
 
 La simulation ne dépend pas du DOM : elle tourne aussi dans Node, ce qui sert à tester l'équilibrage sur des dizaines de combats.
@@ -70,6 +76,24 @@ Le rendu interpole entre deux pas de simulation : fluide à 60 comme à 120 Hz, 
 
 Une **pose** est un objet plat d'angles (`lean`, `aFu`, `lFt`…, voir `anim/pose.js`). Les poses peuvent être **partielles** : les valeurs manquantes viennent de la garde du personnage, ce qui permet à un même coup de garder le style de celui qui le donne.
 
+## Cartes
+
+| Carte | Particularité |
+|---|---|
+| Dojo | sol en bois, poutre traversable au centre |
+| Sanctuaire céleste | arène de « platform fighter » : île flottante, plateformes, vide tout autour. On gagne aussi par éjection ; plus un combattant est blessé, plus il vole loin ; 2 doubles sauts pour revenir |
+| Toits de la ville | immeubles séparés par des vides mortels, pluie et éclairs |
+| Volcan | bassin de lave au centre (brûle et projette en l'air), corniches |
+| Lac gelé | glace glissante : dérapages et glissades longs |
+
+Une carte = un fichier dans `js/maps/` (`defineMap`) : sols (en fractions de largeur, l'arène s'adapte à l'écran), physique, météo, décor fixe (`paint`) et animé (`back` / `front`). Types de sols : plein (bloc, on ne le traverse pas), plateforme traversable (`oneWay`, on peut s'en laisser tomber), glissant (`friction`), dangereux (`hazard: 'lava'`).
+
+## Armes
+
+Épée, hache, lance, marteau, katana : chacune a ses coups animés (l'angle du poignet `wpn` fait partie de la pose), sa traînée de lame, sa portée, son poids (recul infligé) et sa durabilité (elle se brise). On peut la ramasser, la lâcher en étant projeté, la lancer. Deux lames actives qui se croisent s'entrechoquent ; le marteau crée une onde de choc au sol.
+
+Une arme = un `defineWeapon({...})` dans `js/items/weapons.js` : forme dessinée, couleurs, garde, coups, combos.
+
 ## Combat
 
 - **Triangle** : un coup bat une prise, une prise bat la garde, la garde bat les coups.
@@ -82,7 +106,9 @@ Une **pose** est un objet plat d'angles (`lean`, `aFu`, `lFt`…, voir `anim/pos
 - *réflexes* : lit les coups qui arrivent de tous les ennemis et bloque (face à la menace), esquive, ou coupe l'attaque avec un coup plus rapide ;
 - *décisions notées* : punir un coup raté, contrer un saut, saisir un adversaire qui bloque, attaquer pile à la relève, enchaîner, ou attendre l'erreur ;
 - *mémoire* : retient si chaque adversaire bloque souvent, et saisit davantage ceux qui le font ;
-- *déplacement* : jeu de distance juste hors de portée adverse, regroupement quand on est encerclé, sortie de coin en sautant par-dessus.
+- *déplacement* : jeu de distance juste hors de portée adverse, regroupement quand on est encerclé, sortie de coin en sautant par-dessus ;
+- *navigation* : ne marche jamais dans le vide ou la lave, saute par-dessus si la cible est de l'autre côté (après avoir prédit l'atterrissage), monte et descend des plateformes, revient sur l'arène en double saut ;
+- *armes* : va ramasser une arme proche quand personne ne la menace, la lance sur une cible lointaine, projette vers le vide sur une carte sans murs.
 
 **D'équipe** (`TeamTactics`), toutes les 0,3 s :
 - *mode* selon le rapport de forces : `press` (supériorité), `balanced`, `defend` (infériorité : regroupement, les blessés reculent) ;
@@ -116,6 +142,8 @@ Ouvre `viewer.html` (en local : `http://localhost:8000/viewer.html`). Il permet 
 | Un nouveau coup | un `defineMove({...})` dans `combat/moves/` ; l'ajouter à un set dans `MOVESETS` |
 | Un nouveau comportement | un état dans `entities/states.js` |
 | Taille des équipes | `CONFIG.rules.maxPerTeam` (5 par défaut) |
+| Une nouvelle carte | un fichier dans `js/maps/` + une ligne dans `js/maps/index.js` |
+| Une nouvelle arme | un `defineWeapon({...})` dans `js/items/weapons.js` |
 | Une nouvelle projection | un `defineThrow({...})` dans `combat/moves/grappling.js`, puis l'ajouter à `throws` d'un set |
 
 Un personnage qui référence une pose, un clip ou un coup inexistant déclenche une erreur explicite au chargement.
