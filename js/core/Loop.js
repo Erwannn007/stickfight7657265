@@ -1,23 +1,26 @@
 /**
  * Boucle de jeu à pas fixe : la simulation avance toujours par `fixedDt`
  * (stable et déterministe), le rendu suit le rythme de l'écran.
+ * `timeScale` permet les ralentis (KO) sans toucher à la simulation.
  */
 export class Loop {
   #rafId = 0;
   #last = 0;
   #acc = 0;
 
-  constructor({ update, render, fixedDt, maxSubSteps }) {
+  constructor({ update, render, frame, fixedDt, maxSubSteps }) {
     this.update = update;
     this.render = render;
+    this.frame = frame;
     this.fixedDt = fixedDt;
     this.maxSubSteps = maxSubSteps;
+    this.timeScale = 1;
   }
 
   start() {
     if (this.#rafId) return;
     this.#last = performance.now();
-    this.#rafId = requestAnimationFrame(this.#frame);
+    this.#rafId = requestAnimationFrame(this.#tick);
   }
 
   stop() {
@@ -25,11 +28,12 @@ export class Loop {
     this.#rafId = 0;
   }
 
-  #frame = (now) => {
+  #tick = (now) => {
     // Évite la « spirale de la mort » après une mise en arrière-plan.
     const elapsed = Math.min((now - this.#last) / 1000, 0.25);
     this.#last = now;
-    this.#acc += elapsed;
+    this.frame?.(elapsed);
+    this.#acc += elapsed * this.timeScale;
 
     let steps = 0;
     while (this.#acc >= this.fixedDt && steps < this.maxSubSteps) {
@@ -40,6 +44,6 @@ export class Loop {
     if (steps === this.maxSubSteps) this.#acc = 0;
 
     this.render();
-    this.#rafId = requestAnimationFrame(this.#frame);
+    this.#rafId = requestAnimationFrame(this.#tick);
   };
 }

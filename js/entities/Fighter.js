@@ -1,210 +1,285 @@
 /**
- * Un combattant : physique simple (pieds = point de référence),
- * machine à états, animation procédurale, puis ragdoll à la mort.
- * Le Fighter ne décide de rien : il expose des actions (marcher, sauter,
- * attaquer) pilotées par un « brain » (IA) ou par le joueur (drag).
+ * Un combattant : physique (point de contact au sol), état courant,
+ * animation, santé/garde, réception des coups, ragdoll à la mort.
+ *
+ * Le Fighter ne prend aucune décision : il exécute `input`
+ * (rempli par l'IA, ou demain par un joueur).
  */
 import { CONFIG } from '../config.js';
-import { rand, clamp } from '../core/math.js';
-import { computeSkeleton } from './skeleton.js';
-import { POSES, samplePose, idlePose, walkPose, heldPose, victoryPose } from './poses.js';
+import { rand, approach } from '../core/math.js';
+import { Animator } from '../anim/Animator.js';
+import { MOVES } from '../combat/moves/index.js';
+import { computeSkeleton, JOINTS } from './skeleton.js';
 import { Ragdoll } from './Ragdoll.js';
+import { STATES } from './states.js';
 
 const F = CONFIG.fighter;
 const G = CONFIG.world.gravity;
-
-export const State = Object.freeze({
-  IDLE: 'idle',
-  WALK: 'walk',
-  ATTACK: 'attack',
-  HURT: 'hurt',
-  HELD: 'held',
-  DEAD: 'dead',
-});
+const TRAIL_LEN = 4;
+const TRAIL_STEP = 1 / 60;
 
 let nextId = 1;
 
 export class Fighter {
-  constructor(team, x, y, facing = 1) {
+  constructor(character, x, y, facing, effects) {
     this.id = nextId++;
-    this.team = team;
+    this.character = character;
+    this.team = character;
+    this.fx = effects;
+
     this.x = x;
     this.y = y;
     this.vx = 0;
     this.vy = 0;
     this.facing = facing;
+    this.visFacing = facing;
     this.onGround = false;
 
-    const v = F.statVariance;
-    this.stats = {
-      walkSpeed: F.walkSpeed * rand(1 - v, 1 + v),
-      power: rand(1 - v, 1 + v),
-    };
+    // Légère variation pour que deux clones ne soient pas identiques.
+    const s = character.stats;
+    this.stats = { ...s, walkSpeed: s.walkSpeed * rand(0.95, 1.05), runSpeed: s.runSpeed * rand(0.95, 1.05) };
+    this.maxHealth = s.health;
+    this.health = s.health;
+    this.maxGuard = s.guard;
+    this.guard = s.guard;
 
-    this.maxHealth = F.maxHealth;
-    this.health = F.maxHealth;
-    this.state = State.IDLE;
-    this.stateTime = 0;
-    this.time = Math.random() * 10;
-    this.walkPhase = 0;
-    this.moveIntent = 0;
+    this.input = { move: 0, run: false, face: 0, jump: false, attack: null, block: false, dash: false };
+    this.anim = new Animator(character);
+    this.phase = 0;
     this.attack = null;
     this.cooldown = 0;
+    this.hitstop = 0;
+    this.jitter = 0;
     this.flash = 0;
+    this.spin = 0;
+    this.spinRate = 0;
+    this.lieSide = 'back';
     this.cheering = false;
     this.ragdoll = null;
-    this.skeleton = computeSkeleton(this, POSES.guard);
+    this.trail = [];
+    this.trailClock = 0;
+
+    this.state = 'air';
+    this.stateTime = 0;
+    this.stateData = {};
+    STATES.air.enter(this, {});
+    this.skeleton = computeSkeleton(this, this.anim.update(0, 0), facing, character.body);
   }
 
-  // ---- Lecture d'état --------------------------------------------------
+  // ---- Lecture d'état ------------------------------------------------------
 
-  get alive() { return this.state !== State.DEAD; }
-  get held() { return this.state === State.HELD || !!this.ragdoll?.pinned; }
-  get canAct() {
-    return this.onGround && (this.state === State.IDLE || this.state === State.WALK);
+  get alive() { return this.state !== 'dead'; }
+  get held() { return this.state === 'held' || !!this.ragdoll?.pinned; }
+  get actionable() { return !!STATES[this.state].actionable; }
+  get invuln() {
+    const v = STATES[this.state].invuln;
+    return typeof v === 'function' ? v(this) : !!v;
   }
-  get attackProgress() {
-    return this.attack ? this.attack.time / this.attack.def.duration : 0;
-  }
+  /** Debout et au sol (pour la séparation des corps). */
+  get standing() { return this.alive && this.onGround && this.state !== 'knockdown' && this.state !== 'getup'; }
+  get attackProgress() { return this.attack ? this.attack.time / this.attack.move.duration : 0; }
   get isAttackActive() {
     const p = this.attackProgress;
-    return !!this.attack && p >= this.attack.def.active[0] && p <= this.attack.def.active[1];
+    return !!this.attack && p >= this.attack.move.active[0] && p <= this.attack.move.active[1];
   }
 
-  // ---- Actions ---------------------------------------------------------
+  // ---- Outils pour les états ----------------------------------------------
 
-  setState(state) {
-    if (this.state === state) return;
+  change(state, data = {}) {
+    STATES[this.state].exit?.(this);
     this.state = state;
     this.stateTime = 0;
+    this.stateData = data;
+    STATES[state].enter?.(this, data);
   }
 
-  faceTowards(x) {
-    if (x !== this.x) this.facing = x > this.x ? 1 : -1;
+  friction(dt, k) { this.vx *= Math.exp(-k * dt); }
+  accelerate(target, accel, dt) { this.vx = approach(this.vx, target, accel * dt); }
+  turnToInput() { if (this.input.face) this.facing = this.input.face; }
+
+  advancePhase(dt, stride, footsteps) {
+    const prev = this.phase;
+    this.phase += (this.vx * this.facing * dt) / stride;
+    if (footsteps && Math.floor(prev * 2) !== Math.floor(this.phase * 2)) {
+      this.fx.dust(this.x, this.y, 2, -this.facing, 0.7);
+    }
   }
 
-  startAttack(def) {
-    if (!this.canAct || this.cooldown > 0) return false;
-    this.attack = { def, time: 0, hasHit: false };
-    this.cooldown = def.cooldown;
-    this.vx = this.facing * def.lunge;
-    this.moveIntent = 0;
-    this.setState(State.ATTACK);
+  tryAttack(id, chain = false) {
+    const move = MOVES[id];
+    if (!move || move.air === this.onGround) return false;
+    if (!chain && this.cooldown > 0) return false;
+    this.cooldown = 0.08;
+    this.change('attack', { move, chain });
     return true;
   }
 
-  jump() {
-    if (!this.canAct) return false;
-    this.vy = -F.jumpSpeed;
-    this.vx = this.facing * F.jumpForward;
-    this.onGround = false;
-    return true;
-  }
+  // ---- Événements extérieurs ----------------------------------------------
 
-  takeHit(attacker, def) {
-    this.health = Math.max(0, this.health - def.damage * attacker.stats.power * rand(0.85, 1.15));
-    this.flash = 0.12;
-    this.attack = null;
-    this.vx = attacker.facing * def.knockback.x;
-    this.vy = -def.knockback.y;
-    this.onGround = false;
-    if (this.health <= 0) this.die();
-    else this.setState(State.HURT);
+  /** @returns {'hit'|'block'|'guardbreak'|'ko'|null} */
+  receiveHit(attacker, move) {
+    if (!this.alive || this.invuln) return null;
+    const dir = attacker.facing;
+    const facingAttacker = Math.sign(attacker.x - this.x) !== -this.facing;
+    const k = 1 / this.stats.weight;
+
+    if ((this.state === 'block' || this.state === 'blockstun') && facingAttacker) {
+      this.guard -= move.guardDamage * attacker.stats.power;
+      this.health = Math.max(1, this.health - move.damage * 0.1);
+      this.vx = dir * move.knockback.x * 0.45 * k;
+      this.hitstop = move.hitstop * 0.8;
+      if (this.guard <= 0) {
+        this.guard = 0;
+        this.change('guardbreak');
+        return 'guardbreak';
+      }
+      this.change('blockstun', { time: move.blockstun });
+      return 'block';
+    }
+
+    const damage = ((move.damage * attacker.stats.power) / this.stats.defense) * rand(0.9, 1.1);
+    this.health = Math.max(0, this.health - damage);
+    this.flash = 0.1;
+    this.hitstop = move.hitstop;
+    this.jitter = move.hitstop;
+    const kbx = move.knockback.x * k;
+    const kby = move.knockback.y * k;
+    this.vx = dir * kbx;
+
+    if (this.health <= 0) {
+      this.vx *= 1.4;
+      this.vy = -Math.max(kby, 250) * 1.2;
+      this.die();
+      return 'ko';
+    }
+
+    if (move.reaction !== 'hurt') {
+      this.vy = -kby;
+      this.onGround = false;
+      // Frappé de face : bascule en arrière (rotation négative), de dos : en avant.
+      const back = this.facing === -dir ? -1 : 1;
+      const rate = move.reaction === 'knockdown' ? 9 : 6 + kbx / 60;
+      this.change('launched', { spinRate: back * rate });
+    } else if (!this.onGround || kby > F.airborneKnock) {
+      this.vy = -kby;
+      this.onGround = false;
+      this.change('hurtair');
+    } else {
+      this.change('hurt', { time: move.hitstun, height: move.height });
+    }
+    return 'hit';
   }
 
   die() {
     this.ragdoll = new Ragdoll(this.skeleton, this.vx, this.vy);
-    this.setState(State.DEAD);
+    this.change('dead');
   }
 
   grab() {
-    this.attack = null;
     this.vx = this.vy = 0;
-    this.setState(State.HELD);
+    this.spin = this.spinRate = 0;
+    this.hitstop = 0;
+    this.change('held');
   }
 
   release(vx, vy) {
     this.vx = vx;
     this.vy = vy;
     this.onGround = false;
-    this.setState(State.IDLE);
+    if (Math.hypot(vx, vy) > CONFIG.input.throwTumbleSpeed) {
+      this.change('launched', { spinRate: (vx / 80) * this.facing });
+    } else {
+      this.change('air');
+    }
   }
 
-  // ---- Simulation ------------------------------------------------------
+  // ---- Simulation ----------------------------------------------------------
 
   update(dt, bounds) {
-    this.time += dt;
-    this.stateTime += dt;
     this.flash = Math.max(0, this.flash - dt);
+    this.jitter = Math.max(0, this.jitter - dt);
 
-    if (this.state === State.DEAD) {
+    if (this.state === 'dead') {
       this.ragdoll.update(bounds);
       this.skeleton = this.ragdoll.toSkeleton();
+      this.#recordTrail(dt, false);
+      return;
+    }
+    // Hitstop : tout est figé un court instant à l'impact.
+    if (this.hitstop > 0) {
+      this.hitstop -= dt;
       return;
     }
 
-    if (this.state !== State.HELD) {
-      this.#updateState(dt);
-      this.#updatePhysics(dt, bounds);
-    }
-    this.skeleton = computeSkeleton(this, this.#currentPose());
-  }
-
-  #updateState(dt) {
+    this.stateTime += dt;
     this.cooldown -= dt;
-
-    if (this.state === State.HURT && this.stateTime >= F.hurtTime) this.setState(State.IDLE);
-
-    if (this.state === State.ATTACK) {
-      this.attack.time += dt;
-      if (this.attack.time >= this.attack.def.duration) {
-        this.attack = null;
-        this.setState(State.IDLE);
-      }
+    if (this.state !== 'block' && this.state !== 'blockstun') {
+      this.guard = Math.min(this.maxGuard, this.guard + F.guardRegen * dt);
     }
 
-    if (this.canAct) {
-      if (Math.abs(this.moveIntent) > 0.05) {
-        this.vx = clamp(this.moveIntent, -1, 1) * this.stats.walkSpeed;
-        this.setState(State.WALK);
-      } else {
-        this.setState(State.IDLE);
-      }
+    if (this.state !== 'held') {
+      STATES[this.state].update(this, dt);
+      this.#physics(dt, bounds);
     }
+
+    this.visFacing = approach(this.visFacing, this.facing, F.turnSpeed * dt);
+    const pose = this.anim.update(dt, this.phase);
+    this.skeleton = computeSkeleton(this, pose, this.visFacing, this.character.body, this.spin, bounds.groundY);
+    this.#recordTrail(dt, this.#isFast());
   }
 
-  #updatePhysics(dt, { minX, maxX, groundY }) {
+  #physics(dt, { minX, maxX, groundY }) {
     this.vy += G * dt;
     this.x += this.vx * dt;
     this.y += this.vy * dt;
 
     if (this.y >= groundY) {
       this.y = groundY;
-      if (this.vy > 0) this.vy = 0;
-      this.onGround = true;
+      const impact = this.vy;
+      this.vy = 0;
+      if (!this.onGround) {
+        this.onGround = true;
+        STATES[this.state].land?.(this, impact);
+      }
     } else {
       this.onGround = false;
     }
 
-    if (this.onGround && this.state !== State.WALK) {
-      this.vx *= Math.exp(-F.groundFriction * dt);
+    if (this.x < minX || this.x > maxX) {
+      this.x = this.x < minX ? minX : maxX;
+      if (this.state === 'launched' && Math.abs(this.vx) > F.wallBounceSpeed) {
+        this.vx *= -0.5;
+        this.spinRate *= -0.8;
+        this.fx.ring(this.x, this.y - 30, '#ffffff', 22);
+        this.fx.addShake(4);
+      } else {
+        this.vx = 0;
+      }
     }
-
-    if (this.x < minX) { this.x = minX; this.vx = Math.abs(this.vx) * 0.3; }
-    if (this.x > maxX) { this.x = maxX; this.vx = -Math.abs(this.vx) * 0.3; }
-
-    if (this.state === State.WALK) this.walkPhase += dt * this.vx * this.facing * 0.11;
   }
 
-  #currentPose() {
-    switch (this.state) {
-      case State.HELD: return heldPose(this.time);
-      case State.HURT: return POSES.hurt;
-      case State.ATTACK: return samplePose(this.attack.def.keyframes, this.attackProgress);
-      default:
-        if (!this.onGround) return POSES.air;
-        if (this.state === State.WALK) return walkPose(this.walkPhase);
-        return this.cheering ? victoryPose(this.time) : idlePose(this.time);
+  #isFast() {
+    if (this.state === 'attack') {
+      const p = this.attackProgress;
+      const [a, b] = this.attack.move.active;
+      return p > a - 0.15 && p < b + 0.1;
+    }
+    return this.state === 'launched' || this.state === 'dash' || Math.abs(this.vx) > 300;
+  }
+
+  /** Traînée : quelques copies récentes du squelette, pour les mouvements rapides. */
+  #recordTrail(dt, fast) {
+    if (!CONFIG.render.trails) return;
+    this.trailClock += dt;
+    if (this.trailClock < TRAIL_STEP) return;
+    this.trailClock = 0;
+    if (fast) {
+      const snap = new Float32Array(JOINTS.length * 2);
+      JOINTS.forEach((k, i) => { snap[i * 2] = this.skeleton[k].x; snap[i * 2 + 1] = this.skeleton[k].y; });
+      this.trail.push(snap);
+      if (this.trail.length > TRAIL_LEN) this.trail.shift();
+    } else if (this.trail.length) {
+      this.trail.shift();
     }
   }
 }

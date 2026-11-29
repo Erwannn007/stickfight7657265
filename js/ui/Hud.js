@@ -1,23 +1,26 @@
 /**
- * Interface HTML : cases d'équipes, bouton FIGHT, reset, bannière du vainqueur.
- * Les cases sont générées à partir de CONFIG.teams.
+ * Interface HTML : cases des personnages, bouton FIGHT, reset, bannière du vainqueur.
+ * Les cases sont générées à partir de CONFIG.rules.roster.
  */
-import { CONFIG, TEAM_IDS } from '../config.js';
+import { CONFIG } from '../config.js';
+import { CHARACTERS } from '../characters/roster.js';
+import { POSES } from '../anim/library.js';
+import { fillPose } from '../anim/pose.js';
 import { computeSkeleton } from '../entities/skeleton.js';
-import { POSES } from '../entities/poses.js';
 import { drawSkeleton } from '../render/drawFighter.js';
 
 const $ = (sel) => document.querySelector(sel);
 
-function renderTeamIcon(canvas, team) {
+function renderIcon(canvas, character) {
   const size = 48;
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
   canvas.width = canvas.height = size * dpr;
   const ctx = canvas.getContext('2d');
   const k = (size * dpr) / 80;
   ctx.setTransform(k, 0, 0, k, 0, 0);
-  const sk = computeSkeleton({ x: 38, y: 74, facing: 1 }, POSES.guard);
-  drawSkeleton(ctx, sk, team.color, team.dark, 4.5);
+  const guard = fillPose(POSES[character.poses.guard]);
+  const sk = computeSkeleton({ x: 36, y: 76 }, guard, 1, character.body);
+  drawSkeleton(ctx, sk, character.color, character.dark, character.body.lineWidth + 0.4);
 }
 
 export class Hud {
@@ -30,7 +33,7 @@ export class Hud {
     this.bannerTitle = $('#banner-title');
     this.slots = new Map();
 
-    for (const id of TEAM_IDS) this.#createSlot(CONFIG.teams[id], onSelect);
+    for (const id of CONFIG.rules.roster) this.#createSlot(CHARACTERS[id], onSelect);
 
     this.fightBtn.addEventListener('click', onFight);
     this.resetBtn.addEventListener('click', onReset);
@@ -43,14 +46,14 @@ export class Hud {
     btn.className = 'slot';
     btn.type = 'button';
     btn.style.setProperty('--team', team.color);
-    btn.setAttribute('aria-label', `Stickman ${team.label}`);
+    btn.setAttribute('aria-label', `${team.name} (${team.title})`);
     const canvas = document.createElement('canvas');
     const badge = document.createElement('span');
     badge.className = 'badge';
     btn.append(canvas, badge);
     btn.addEventListener('click', () => onSelect(team.id));
     this.slotsEl.append(btn);
-    renderTeamIcon(canvas, team);
+    renderIcon(canvas, team);
     this.slots.set(team.id, { btn, badge });
   }
 
@@ -71,8 +74,8 @@ export class Hud {
   }
 
   showWinner(teamId) {
-    const team = teamId ? CONFIG.teams[teamId] : null;
-    this.bannerTitle.textContent = team ? `${team.label.toUpperCase()} GAGNE !` : 'ÉGALITÉ';
+    const team = teamId ? CHARACTERS[teamId] : null;
+    this.bannerTitle.textContent = team ? `${team.name.toUpperCase()} GAGNE !` : 'ÉGALITÉ';
     this.bannerTitle.style.color = team ? team.color : '#fff';
     this.bannerEl.hidden = false;
   }

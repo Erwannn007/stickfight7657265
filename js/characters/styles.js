@@ -1,0 +1,58 @@
+/**
+ * Briques réutilisables pour construire des personnages.
+ * Un personnage pioche une garde, une locomotion et un set de coups :
+ * mélanger les briques donne des centaines de combinaisons.
+ *
+ * `poses` / `clips` : table de remplacement « nom logique → nom réel ».
+ */
+
+/** Façon de se tenir, de bloquer, de célébrer. */
+export const STANCES = {
+  boxer: {
+    poses: { guard: 'boxer_guard', block: 'boxer_block' },
+    clips: { idle: 'idle_boxer', victory: 'victory_boxer' },
+  },
+  ninja: {
+    poses: { guard: 'ninja_guard', block: 'ninja_block' },
+    clips: { idle: 'idle_ninja', victory: 'victory_ninja' },
+  },
+};
+
+/** Façon de marcher et de courir. */
+export const LOCOMOTION = {
+  sprinter: { clips: { walk: 'walk', run: 'run_sprint' } },
+  ninja: { clips: { walk: 'walk_low', run: 'run_ninja' } },
+  jogger: { clips: { walk: 'walk', run: 'run_jog' } },
+};
+
+/** Coups disponibles et enchaînements préférés. */
+export const MOVESETS = {
+  boxer: {
+    ground: ['jab', 'cross', 'hook', 'uppercut', 'body_blow', 'haymaker'],
+    air: ['dive_punch'],
+    combos: [
+      { moves: ['jab', 'cross', 'hook'], weight: 3 },
+      { moves: ['jab', 'jab', 'cross', 'uppercut'], weight: 2 },
+      { moves: ['body_blow', 'hook', 'uppercut'], weight: 2 },
+      { moves: ['jab', 'haymaker'], weight: 1 },
+    ],
+  },
+  ninja: {
+    ground: ['palm', 'front_kick', 'roundhouse', 'knee', 'sweep'],
+    air: ['flying_kick'],
+    combos: [
+      { moves: ['palm', 'front_kick', 'roundhouse'], weight: 3 },
+      { moves: ['palm', 'palm', 'knee'], weight: 2 },
+      { moves: ['front_kick', 'sweep'], weight: 1.5 },
+      { moves: ['knee', 'palm', 'roundhouse'], weight: 1.5 },
+    ],
+  },
+};
+
+/** Clips par défaut (nom logique → clip) communs à tous. */
+export const DEFAULT_CLIPS = {
+  idle: 'idle_neutral',
+  walk: 'walk',
+  run: 'run_jog',
+  victory: 'idle_neutral',
+};

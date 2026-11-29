@@ -4,7 +4,7 @@
  * mise à jour en arrière-plan. Incrémenter VERSION à chaque déploiement
  * pour purger les anciens caches.
  */
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = `stickfight-${VERSION}`;
 
 const ASSETS = [
@@ -15,26 +15,39 @@ const ASSETS = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
-  './js/main.js',
   './js/Game.js',
+  './js/ai/FighterBrain.js',
+  './js/anim/Animator.js',
+  './js/anim/library.js',
+  './js/anim/pose.js',
+  './js/anim/poses/air.js',
+  './js/anim/poses/locomotion.js',
+  './js/anim/poses/reactions.js',
+  './js/anim/poses/stances.js',
+  './js/characters/defineCharacter.js',
+  './js/characters/roster.js',
+  './js/characters/styles.js',
+  './js/combat/Combat.js',
+  './js/combat/moves/boxing.js',
+  './js/combat/moves/index.js',
+  './js/combat/moves/martial.js',
+  './js/combat/moves/registry.js',
   './js/config.js',
-  './js/core/math.js',
   './js/core/EventBus.js',
   './js/core/Loop.js',
-  './js/world/World.js',
-  './js/world/Effects.js',
+  './js/core/math.js',
   './js/entities/Fighter.js',
-  './js/entities/poses.js',
-  './js/entities/skeleton.js',
   './js/entities/Ragdoll.js',
-  './js/combat/attacks.js',
-  './js/combat/Combat.js',
-  './js/ai/FighterBrain.js',
+  './js/entities/skeleton.js',
+  './js/entities/states.js',
+  './js/input/DragController.js',
+  './js/input/PointerInput.js',
+  './js/main.js',
   './js/render/Renderer.js',
   './js/render/drawFighter.js',
-  './js/input/PointerInput.js',
-  './js/input/DragController.js',
   './js/ui/Hud.js',
+  './js/world/Effects.js',
+  './js/world/World.js',
 ];
 
 self.addEventListener('install', (event) => {

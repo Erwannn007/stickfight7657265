@@ -2,7 +2,7 @@
  * Chef d'orchestre : relie le monde, le rendu, les entrées et l'interface.
  * Aucune règle de jeu ici, seulement du câblage.
  */
-import { CONFIG, TEAM_IDS } from './config.js';
+import { CONFIG } from './config.js';
 import { EventBus } from './core/EventBus.js';
 import { Loop } from './core/Loop.js';
 import { World } from './world/World.js';
@@ -40,10 +40,13 @@ export class Game {
 
     this.bus.on('change', () => this.#syncHud());
     this.bus.on('winner', ({ teamId }) => this.hud.showWinner(teamId));
+    this.bus.on('ko', () => { this.slowmo = CONFIG.effects.koSlowmo.duration; });
+    this.slowmo = 0;
 
     this.loop = new Loop({
       update: (dt) => this.world.step(dt),
       render: () => this.renderer.render(this.world),
+      frame: (realDt) => this.#updateSlowmo(realDt),
       fixedDt: CONFIG.sim.fixedDt,
       maxSubSteps: CONFIG.sim.maxSubSteps,
     });
@@ -95,6 +98,14 @@ export class Game {
     this.world.replay();
   }
 
+  /** Ralenti au KO, qui revient progressivement à la vitesse normale. */
+  #updateSlowmo(realDt) {
+    const { scale, duration } = CONFIG.effects.koSlowmo;
+    this.slowmo = Math.max(0, this.slowmo - realDt);
+    const t = this.slowmo / duration;
+    this.loop.timeScale = t > 0 ? scale + (1 - scale) * (1 - t) ** 2 : 1;
+  }
+
   #onPointerDown(p) {
     if (this.drag.tryGrab(p)) return;
     const team = this.selectedTeam;
@@ -107,7 +118,7 @@ export class Game {
   #syncHud() {
     const counts = {};
     const canSpawn = {};
-    for (const id of TEAM_IDS) {
+    for (const id of CONFIG.rules.roster) {
       counts[id] = this.world.countTeam(id);
       canSpawn[id] = this.world.canSpawn(id);
     }

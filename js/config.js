@@ -1,7 +1,6 @@
 /**
- * Configuration centrale du jeu.
- * Toutes les valeurs « réglables » vivent ici : modifier ce fichier suffit
- * pour équilibrer le jeu, ajouter une équipe ou changer les règles.
+ * Réglages globaux (moteur, règles, rendu).
+ * Les réglages propres à chaque personnage sont dans js/characters/.
  *
  * Unités : le monde fait toujours `world.height` unités de haut,
  * la largeur s'adapte au ratio de l'écran.
@@ -11,7 +10,7 @@ export const CONFIG = Object.freeze({
     height: 360,
     groundY: 290,
     wallMargin: 14,
-    gravity: 1400,
+    gravity: 1700,
   },
 
   sim: {
@@ -21,7 +20,7 @@ export const CONFIG = Object.freeze({
 
   render: {
     maxDpr: 2,
-    lineWidth: 4.2,
+    trails: true,
     colors: {
       skyTop: '#151a26',
       skyBottom: '#232a3b',
@@ -32,46 +31,36 @@ export const CONFIG = Object.freeze({
   },
 
   rules: {
-    /** Nombre max de stickmen posables par équipe. */
+    /** Personnages proposés dans la barre du bas (ids de js/characters/roster.js). */
+    roster: ['red', 'blue'],
+    /** Nombre max d'exemplaires posables par personnage. */
     maxPerTeam: 1,
     /** Délai avant l'affichage du vainqueur (s). */
-    winnerDelay: 1.4,
+    winnerDelay: 1.6,
   },
 
-  /** Ajouter une entrée ici crée automatiquement une nouvelle case dans la barre. */
-  teams: {
-    red: { id: 'red', label: 'Rouge', color: '#ff3b4e', dark: '#a91e2d' },
-    blue: { id: 'blue', label: 'Bleu', color: '#3b8bff', dark: '#1f4fa3' },
-  },
-
+  /** Physique commune à tous les combattants. */
   fighter: {
-    body: {
-      headRadius: 7.5,
-      neck: 3.5,
-      torso: 24,
-      upperArm: 12,
-      foreArm: 12,
-      thigh: 15,
-      shin: 15,
-    },
-    maxHealth: 100,
-    walkSpeed: 95,
-    jumpSpeed: 480,
-    jumpForward: 140,
-    groundFriction: 10,
-    hurtTime: 0.28,
+    groundAccel: 2600,
+    airAccel: 1100,
+    groundFriction: 14,
+    skidFriction: 3.2,
+    attackFriction: 9,
+    walkStride: 62,
+    runStride: 120,
+    skidThreshold: 0.55,
+    jumpSquatTime: 0.07,
+    hardLandSpeed: 760,
+    airborneKnock: 200,
+    knockdownTime: 0.5,
+    getupTime: 0.5,
+    dashSpeed: 430,
+    dashHop: 170,
+    guardRegen: 18,
+    wallBounceSpeed: 380,
     torsoThickness: 4,
     separation: 18,
-    statVariance: 0.1,
-  },
-
-  ai: {
-    thinkInterval: [0.08, 0.22],
-    aggression: 0.75,
-    preferredDistance: 28,
-    retreatChance: 0.12,
-    jumpChance: 0.06,
-    jumpMinDistance: 120,
+    turnSpeed: 12,
   },
 
   ragdoll: {
@@ -83,14 +72,14 @@ export const CONFIG = Object.freeze({
   },
 
   effects: {
-    maxParticles: 220,
+    maxParticles: 320,
     shakeDecay: 9,
+    koSlowmo: { scale: 0.25, duration: 0.7 },
   },
 
   input: {
     grabRadius: 16,
     maxThrowSpeed: 1600,
+    throwTumbleSpeed: 650,
   },
 });
-
-export const TEAM_IDS = Object.keys(CONFIG.teams);

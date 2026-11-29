@@ -1,31 +1,50 @@
 /**
- * Résolution des coups : teste le joint frappeur de chaque attaquant
- * contre le corps (buste + tête) des adversaires.
+ * Résolution des coups : le membre qui frappe (segment, ex. avant-bras)
+ * est testé contre la zone de touche des adversaires (tête, buste, cuisses).
  */
 import { CONFIG } from '../config.js';
-import { distToSegment } from '../core/math.js';
+import { distToSegment, segmentDistance } from '../core/math.js';
 
 const THICKNESS = CONFIG.fighter.torsoThickness;
+const HURT_BONES = [['neck', 'hip'], ['hip', 'kneeF'], ['hip', 'kneeB']];
 
-function hitTest(point, radius, target) {
-  const sk = target.skeleton;
-  if (Math.hypot(point.x - sk.head.x, point.y - sk.head.y) < sk.headRadius + radius) return true;
-  return distToSegment(point.x, point.y, sk.neck, sk.hip) < THICKNESS + radius;
+/** Joint frappeur → segment de membre qui porte le coup. */
+const STRIKING_LIMB = {
+  handF: 'elbowF', handB: 'elbowB',
+  footF: 'kneeF', footB: 'kneeB',
+  kneeF: 'hip', kneeB: 'hip',
+  elbowF: 'neck', elbowB: 'neck',
+  head: 'neck',
+};
+
+function hitTest(a, b, radius, sk) {
+  if (distToSegment(sk.head.x, sk.head.y, a, b) < sk.headRadius + radius) return true;
+  for (const [h1, h2] of HURT_BONES) {
+    if (segmentDistance(a, b, sk[h1], sk[h2]) < THICKNESS + radius) return true;
+  }
+  return false;
 }
 
+/** @param {(hit:object) => void} onHit */
 export function resolveCombat(fighters, onHit) {
   for (const attacker of fighters) {
     const atk = attacker.attack;
-    if (!atk || atk.hasHit || !attacker.isAttackActive) continue;
+    if (!atk || atk.hasHit || attacker.hitstop > 0 || !attacker.isAttackActive) continue;
 
-    const point = attacker.skeleton[atk.def.striker];
+    const move = atk.move;
+    const sk = attacker.skeleton;
+    const point = sk[move.striker];
+    const root = sk[STRIKING_LIMB[move.striker]];
     for (const target of fighters) {
-      if (target === attacker || !target.alive || target.held || target.team === attacker.team) continue;
-      if (!hitTest(point, atk.def.hitRadius, target)) continue;
+      if (target === attacker || target.team === attacker.team || target.held) continue;
+      if (!target.alive || target.invuln) continue;
+      if (!hitTest(root, point, move.hitRadius, target.skeleton)) continue;
 
+      const result = target.receiveHit(attacker, move);
+      if (!result) continue;
       atk.hasHit = true;
-      target.takeHit(attacker, atk.def);
-      onHit({ attacker, target, def: atk.def, x: point.x, y: point.y });
+      attacker.hitstop = result === 'ko' ? move.hitstop * 2 : move.hitstop;
+      onHit({ attacker, target, move, result, x: point.x, y: point.y });
       break;
     }
   }

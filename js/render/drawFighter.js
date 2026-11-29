@@ -1,15 +1,15 @@
 /** Dessin d'un stickman à partir de son squelette (animé ou ragdoll). */
-import { CONFIG } from '../config.js';
+import { JOINTS } from '../entities/skeleton.js';
 
-const LW = CONFIG.render.lineWidth;
+const J = Object.fromEntries(JOINTS.map((k, i) => [k, i * 2]));
 
-function line(ctx, a, b) {
+function seg(ctx, a, b) {
   ctx.moveTo(a.x, a.y);
   ctx.lineTo(b.x, b.y);
 }
 
 /** Trace uniquement le squelette : réutilisé pour les icônes de l'interface. */
-export function drawSkeleton(ctx, sk, color, backColor, lineWidth = LW) {
+export function drawSkeleton(ctx, sk, color, backColor, lineWidth) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.lineWidth = lineWidth;
@@ -17,15 +17,15 @@ export function drawSkeleton(ctx, sk, color, backColor, lineWidth = LW) {
   // Membres arrière d'abord, plus sombres, pour donner de la profondeur.
   ctx.strokeStyle = backColor;
   ctx.beginPath();
-  line(ctx, sk.neck, sk.elbowB); line(ctx, sk.elbowB, sk.handB);
-  line(ctx, sk.hip, sk.kneeB); line(ctx, sk.kneeB, sk.footB);
+  seg(ctx, sk.neck, sk.elbowB); seg(ctx, sk.elbowB, sk.handB);
+  seg(ctx, sk.hip, sk.kneeB); seg(ctx, sk.kneeB, sk.footB);
   ctx.stroke();
 
   ctx.strokeStyle = color;
   ctx.beginPath();
-  line(ctx, sk.hip, sk.kneeF); line(ctx, sk.kneeF, sk.footF);
-  line(ctx, sk.neck, sk.hip);
-  line(ctx, sk.neck, sk.elbowF); line(ctx, sk.elbowF, sk.handF);
+  seg(ctx, sk.hip, sk.kneeF); seg(ctx, sk.kneeF, sk.footF);
+  seg(ctx, sk.neck, sk.hip);
+  seg(ctx, sk.neck, sk.elbowF); seg(ctx, sk.elbowF, sk.handF);
   ctx.stroke();
 
   ctx.fillStyle = color;
@@ -34,35 +34,65 @@ export function drawSkeleton(ctx, sk, color, backColor, lineWidth = LW) {
   ctx.fill();
 }
 
+/** Copies fantômes des positions récentes (mouvements rapides). */
+function drawTrail(ctx, f) {
+  const { trail } = f;
+  if (!trail.length) return;
+  ctx.strokeStyle = f.team.color;
+  ctx.lineCap = 'round';
+  ctx.lineWidth = f.character.body.lineWidth * 0.8;
+  trail.forEach((s, n) => {
+    ctx.globalAlpha = 0.07 + (0.18 * (n + 1)) / trail.length;
+    ctx.beginPath();
+    const line = (a, b) => { ctx.moveTo(s[J[a]], s[J[a] + 1]); ctx.lineTo(s[J[b]], s[J[b] + 1]); };
+    line('neck', 'hip');
+    line('neck', 'elbowF'); line('elbowF', 'handF');
+    line('neck', 'elbowB'); line('elbowB', 'handB');
+    line('hip', 'kneeF'); line('kneeF', 'footF');
+    line('hip', 'kneeB'); line('kneeB', 'footB');
+    ctx.stroke();
+  });
+  ctx.globalAlpha = 1;
+}
+
 function drawShadow(ctx, sk, groundY) {
-  const x = (sk.hip.x + sk.neck.x) / 2;
-  const height = Math.max(0, groundY - Math.max(sk.footF.y, sk.footB.y, sk.hip.y));
-  const k = Math.max(0.25, 1 - height / 200);
+  const x = sk.hip.x;
+  const lowest = Math.max(sk.footF.y, sk.footB.y, sk.hip.y);
+  const k = Math.max(0.25, 1 - Math.max(0, groundY - lowest) / 200);
   ctx.fillStyle = `rgba(0,0,0,${0.35 * k})`;
   ctx.beginPath();
   ctx.ellipse(x, groundY + 1, 16 * k, 3.5 * k, 0, 0, Math.PI * 2);
   ctx.fill();
 }
 
-function drawHealthBar(ctx, f) {
+function drawBars(ctx, f) {
   const sk = f.skeleton;
   const w = 30;
-  const h = 4;
-  const x = sk.head.x - w / 2;
-  const y = sk.head.y - sk.headRadius - 10;
-  const ratio = f.health / f.maxHealth;
+  const x = Math.round(sk.head.x - w / 2);
+  const y = Math.min(sk.head.y, sk.neck.y) - sk.headRadius - 11;
+  const hp = f.health / f.maxHealth;
+  const guard = f.guard / f.maxGuard;
+
   ctx.fillStyle = 'rgba(0,0,0,0.55)';
-  ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
-  ctx.fillStyle = ratio > 0.5 ? '#4ade80' : ratio > 0.25 ? '#facc15' : '#ef4444';
-  ctx.fillRect(x, y, w * ratio, h);
+  ctx.fillRect(x - 1, y - 1, w + 2, 7);
+  ctx.fillStyle = hp > 0.5 ? '#4ade80' : hp > 0.25 ? '#facc15' : '#ef4444';
+  ctx.fillRect(x, y, w * hp, 3.5);
+  ctx.fillStyle = guard < 0.3 ? '#fb923c' : '#7dd3fc';
+  ctx.fillRect(x, y + 4, w * guard, 1.5);
 }
 
-export function drawFighter(ctx, f, { groundY, showHealth }) {
+export function drawFighter(ctx, f, { groundY, showBars }) {
+  const ox = f.jitter > 0 ? (Math.random() - 0.5) * 3 : 0;
+  if (ox) ctx.translate(ox, 0);
+
   drawShadow(ctx, f.skeleton, groundY);
+  drawTrail(ctx, f);
   const color = f.flash > 0 ? '#ffffff' : f.alive ? f.team.color : f.team.dark;
   const back = f.alive ? f.team.dark : '#2a2f3d';
   ctx.globalAlpha = f.alive ? 1 : 0.85;
-  drawSkeleton(ctx, f.skeleton, color, back);
+  drawSkeleton(ctx, f.skeleton, color, back, f.character.body.lineWidth);
   ctx.globalAlpha = 1;
-  if (showHealth && f.alive) drawHealthBar(ctx, f);
+  if (showBars && f.alive) drawBars(ctx, f);
+
+  if (ox) ctx.translate(-ox, 0);
 }

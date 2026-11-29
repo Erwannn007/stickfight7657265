@@ -1,0 +1,80 @@
+/**
+ * Registres globaux des poses et des clips d'animation.
+ *
+ * Clip : { id, duration, keys, loop?, cycle?, interp?, blend? }
+ *   keys    [[t, ref, overrides?], ...]  t normalisé 0..1
+ *           ref = nom de pose (résolu via le personnage) ou objet pose partiel
+ *   loop    boucle sur le temps          cycle  boucle pilotée par la distance parcourue
+ *   interp  'ease' (défaut) | 'catmull' (courbe lisse) | 'linear'
+ *   blend   durée du fondu d'entrée par défaut (s)
+ */
+import stances from './poses/stances.js';
+import locomotion, { CYCLE_FRAMES } from './poses/locomotion.js';
+import air from './poses/air.js';
+import reactions from './poses/reactions.js';
+
+export const POSES = {};
+export const CLIPS = {};
+
+export function registerPoses(group) {
+  for (const [name, pose] of Object.entries(group)) {
+    if (POSES[name]) console.warn(`[anim] pose dupliquée : ${name}`);
+    POSES[name] = Object.freeze(pose);
+  }
+}
+
+export function registerClip(clip) {
+  if (CLIPS[clip.id]) console.warn(`[anim] clip dupliqué : ${clip.id}`);
+  CLIPS[clip.id] = Object.freeze({ interp: 'ease', ...clip });
+  return clip.id;
+}
+
+/** Clip cyclique à partir des poses `${prefix}_0..n`. */
+export function registerCycle(id, prefix = id, n = CYCLE_FRAMES) {
+  const keys = Array.from({ length: n }, (_, k) => [k / n, `${prefix}_${k}`]);
+  return registerClip({ id, keys, cycle: true, interp: 'catmull', duration: 1 });
+}
+
+registerPoses(stances);
+registerPoses(locomotion);
+registerPoses(air);
+registerPoses(reactions);
+
+// ---- Locomotion -------------------------------------------------------------
+registerCycle('walk');
+registerCycle('walk_low');
+registerCycle('run_sprint');
+registerCycle('run_ninja');
+registerCycle('run_jog');
+
+registerClip({ id: 'skid', duration: 0.4, blend: 0.05, keys: [[0, 'skid_brake'], [0.3, 'skid_slide'], [0.85, 'skid_slide'], [1, 'skid_recover']] });
+registerClip({ id: 'dash_back', duration: 0.3, blend: 0.04, keys: [[0, 'dash_push'], [0.35, 'dash_hop'], [0.8, 'dash_settle'], [1, 'guard']] });
+
+// ---- Idle / garde / victoire par style ----------------------------------------
+registerClip({ id: 'idle_boxer', duration: 0.72, loop: true, interp: 'catmull', keys: [[0, 'guard'], [0.25, 'boxer_guard_low'], [0.5, 'boxer_guard_shift'], [0.75, 'boxer_guard_low']] });
+registerClip({ id: 'idle_ninja', duration: 2.0, loop: true, interp: 'catmull', keys: [[0, 'guard'], [0.33, 'ninja_guard_sway'], [0.66, 'ninja_guard_low']] });
+registerClip({ id: 'idle_neutral', duration: 2.2, loop: true, interp: 'catmull', keys: [[0, 'guard'], [0.5, 'guard', { lean: 0.09, aFu: 0.17, aBu: -0.08 }]] });
+registerClip({ id: 'block', duration: 0.2, blend: 0.05, keys: [[0, 'block']] });
+registerClip({ id: 'block_hit', duration: 0.18, blend: 0.02, keys: [[0, 'block', { lean: -0.15, head: 0.05, x: -3 }], [1, 'block']] });
+registerClip({ id: 'victory_boxer', duration: 0.6, loop: true, interp: 'catmull', blend: 0.25, keys: [[0, 'boxer_victory_up'], [0.5, 'boxer_victory_pump']] });
+registerClip({ id: 'victory_ninja', duration: 2.4, loop: true, blend: 0.3, keys: [[0, 'ninja_victory_stand'], [0.3, 'ninja_victory_bow'], [0.6, 'ninja_victory_bow'], [0.85, 'ninja_victory_stand']] });
+
+// ---- Saut ---------------------------------------------------------------------
+registerClip({ id: 'jump_squat', duration: 0.07, blend: 0.04, keys: [[0, 'jump_squat']] });
+registerClip({ id: 'jump_rise', duration: 0.28, blend: 0.03, keys: [[0, 'jump_launch'], [0.45, 'jump_rise'], [1, 'jump_rise']] });
+registerClip({ id: 'jump_apex', duration: 0.22, blend: 0.12, keys: [[0, 'jump_tuck'], [1, 'jump_open']] });
+registerClip({ id: 'fall', duration: 0.5, loop: true, interp: 'catmull', blend: 0.15, keys: [[0, 'fall_reach'], [0.5, 'fall_flail']] });
+registerClip({ id: 'land', duration: 0.16, blend: 0.03, keys: [[0, 'land_absorb'], [0.4, 'land_absorb'], [1, 'guard']] });
+registerClip({ id: 'land_hard', duration: 0.42, blend: 0.03, keys: [[0, 'land_hard_impact'], [0.45, 'land_hard_impact'], [0.78, 'land_hard_rise'], [1, 'guard']] });
+
+// ---- Réactions ----------------------------------------------------------------
+registerClip({ id: 'hurt_high', duration: 0.3, blend: 0.02, keys: [[0, 'hurt_high_snap'], [0.35, 'hurt_high_snap'], [0.75, 'hurt_high_recoil'], [1, 'guard']] });
+registerClip({ id: 'hurt_low', duration: 0.3, blend: 0.02, keys: [[0, 'hurt_low_fold'], [0.4, 'hurt_low_fold'], [0.75, 'hurt_low_recoil'], [1, 'guard']] });
+registerClip({ id: 'hurt_air', duration: 0.5, blend: 0.02, keys: [[0, 'hurt_air_arch'], [1, 'hurt_air_drift']] });
+registerClip({ id: 'tumble', duration: 0.4, loop: true, interp: 'catmull', blend: 0.05, keys: [[0, 'tumble_ball'], [0.5, 'tumble_open']] });
+registerClip({ id: 'knockdown_back', duration: 0.4, blend: 0.1, keys: [[0, 'lie_back_bounce'], [0.35, 'lie_back'], [1, 'lie_back']] });
+registerClip({ id: 'knockdown_front', duration: 0.4, blend: 0.1, keys: [[0, 'lie_front_bounce'], [0.35, 'lie_front'], [1, 'lie_front']] });
+registerClip({ id: 'getup_back', duration: 1, blend: 0.08, keys: [[0, 'lie_back'], [0.3, 'getup_sit'], [0.62, 'getup_kneel'], [0.84, 'getup_rise'], [1, 'guard']] });
+registerClip({ id: 'getup_front', duration: 1, blend: 0.08, keys: [[0, 'lie_front'], [0.3, 'getup_push'], [0.62, 'getup_kneel'], [0.84, 'getup_rise'], [1, 'guard']] });
+registerClip({ id: 'guard_break', duration: 1, blend: 0.03, keys: [[0, 'guard_break_fling'], [0.2, 'guard_break_fling'], [0.4, 'dizzy_left'], [0.6, 'dizzy_right'], [0.8, 'dizzy_left'], [1, 'guard']] });
+registerClip({ id: 'held', duration: 0.5, loop: true, interp: 'catmull', blend: 0.08, keys: [[0, 'held_a'], [0.33, 'held_c'], [0.66, 'held_b']] });

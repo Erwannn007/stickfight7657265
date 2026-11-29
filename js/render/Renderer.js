@@ -83,15 +83,42 @@ export class Renderer {
 
     this.#applyWorldTransform(ctx, ox, oy);
 
-    const opts = { groundY: world.bounds.groundY, showHealth: world.fighting };
+    const opts = { groundY: world.bounds.groundY, showBars: world.fighting };
     // Les morts derrière, les vivants devant.
     for (const f of world.fighters) if (!f.alive) drawFighter(ctx, f, opts);
     for (const f of world.fighters) if (f.alive) drawFighter(ctx, f, opts);
 
-    for (const p of world.effects.particles) {
-      ctx.globalAlpha = p.life / p.maxLife;
-      ctx.fillStyle = p.color;
-      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+    this.#drawEffects(ctx, world.effects);
+  }
+
+  #drawEffects(ctx, fx) {
+    ctx.lineCap = 'round';
+    for (const p of fx.particles) {
+      const a = p.life / p.maxLife;
+      ctx.globalAlpha = a;
+      if (p.kind === 'spark') {
+        // Trait étiré dans le sens du mouvement.
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = p.size;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x - p.vx * 0.025, p.y - p.vy * 0.025);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    for (const r of fx.rings) {
+      const t = 1 - r.life / r.maxLife;
+      ctx.globalAlpha = 1 - t;
+      ctx.strokeStyle = r.color;
+      ctx.lineWidth = 3 * (1 - t) + 0.5;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.radius * (0.3 + t), 0, Math.PI * 2);
+      ctx.stroke();
     }
     ctx.globalAlpha = 1;
   }

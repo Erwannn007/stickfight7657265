@@ -3,10 +3,11 @@
  * et applique les règles (placement, début du combat, vainqueur).
  * Communique avec l'extérieur uniquement via l'EventBus.
  *
- * Événements émis : 'change', 'hit', 'death', 'winner'
+ * Événements émis : 'change', 'hit', 'ko', 'winner'
  */
-import { CONFIG, TEAM_IDS } from '../config.js';
+import { CONFIG } from '../config.js';
 import { distToSegment } from '../core/math.js';
+import { CHARACTERS } from '../characters/roster.js';
 import { Fighter } from '../entities/Fighter.js';
 import { BONES } from '../entities/skeleton.js';
 import { FighterBrain } from '../ai/FighterBrain.js';
@@ -14,6 +15,7 @@ import { resolveCombat } from '../combat/Combat.js';
 import { Effects } from './Effects.js';
 
 const W = CONFIG.world;
+const NEUTRAL_INPUT = { move: 0, run: false, jump: false, attack: null, block: false, dash: false };
 
 export class World {
   constructor(bus) {
@@ -24,12 +26,12 @@ export class World {
     this.bounds = { minX: W.wallMargin, maxX: 600, groundY: W.groundY };
     this.width = 600;
     this.fighting = false;
+    this.finished = false;
     this.lineup = null;
     this.winnerTimer = -1;
-    this.finished = false;
   }
 
-  // ---- Dimensions ------------------------------------------------------
+  // ---- Dimensions ----------------------------------------------------------
 
   setSize(width, insetLeft = 0, insetRight = 0) {
     this.width = width;
@@ -38,18 +40,18 @@ export class World {
     for (const f of this.fighters) f.x = Math.min(Math.max(f.x, this.bounds.minX), this.bounds.maxX);
   }
 
-  // ---- Requêtes --------------------------------------------------------
+  // ---- Requêtes ------------------------------------------------------------
 
-  countTeam(teamId) {
-    return this.fighters.filter((f) => f.team.id === teamId).length;
+  countTeam(characterId) {
+    return this.fighters.filter((f) => f.character.id === characterId).length;
   }
 
-  canSpawn(teamId) {
-    return !this.fighting && this.countTeam(teamId) < CONFIG.rules.maxPerTeam;
+  canSpawn(characterId) {
+    return !this.fighting && !this.finished && this.countTeam(characterId) < CONFIG.rules.maxPerTeam;
   }
 
   get canFight() {
-    return TEAM_IDS.filter((id) => this.countTeam(id) > 0).length >= 2;
+    return new Set(this.fighters.map((f) => f.team.id)).size >= 2;
   }
 
   aliveTeams() {
@@ -81,14 +83,14 @@ export class World {
     return best;
   }
 
-  // ---- Commandes -------------------------------------------------------
+  // ---- Commandes -----------------------------------------------------------
 
-  spawn(teamId, x, y) {
-    if (!this.canSpawn(teamId)) return null;
-    const team = CONFIG.teams[teamId];
+  spawn(characterId, x, y) {
+    const character = CHARACTERS[characterId];
+    if (!character || !this.canSpawn(characterId)) return null;
     const cx = Math.min(Math.max(x, this.bounds.minX), this.bounds.maxX);
     const cy = Math.min(y, this.bounds.groundY);
-    const f = new Fighter(team, cx, cy, cx < this.width / 2 ? 1 : -1);
+    const f = new Fighter(character, cx, cy, cx < this.width / 2 ? 1 : -1, this.effects);
     this.fighters.push(f);
     this.brains.set(f, new FighterBrain(f));
     this.#faceEachOther();
@@ -98,14 +100,14 @@ export class World {
 
   startFight() {
     if (!this.canFight || this.finished) return;
-    if (!this.lineup) this.lineup = this.fighters.map((f) => ({ teamId: f.team.id, x: f.x, y: f.y }));
+    if (!this.lineup) this.lineup = this.fighters.map((f) => ({ id: f.character.id, x: f.x, y: f.y }));
     this.fighting = true;
     this.bus.emit('change');
   }
 
   pauseFight() {
     this.fighting = false;
-    for (const f of this.fighters) f.moveIntent = 0;
+    for (const f of this.fighters) Object.assign(f.input, NEUTRAL_INPUT);
     this.bus.emit('change');
   }
 
@@ -125,17 +127,16 @@ export class World {
     const lineup = this.lineup;
     this.clear();
     if (!lineup) return;
-    for (const { teamId, x, y } of lineup) this.spawn(teamId, x, y);
+    for (const { id, x, y } of lineup) this.spawn(id, x, y);
     this.startFight();
   }
 
-  // ---- Simulation ------------------------------------------------------
+  // ---- Simulation ----------------------------------------------------------
 
   step(dt) {
-    if (this.fighting) {
-      const find = (f) => this.nearestEnemy(f);
+    if (this.fighting && !this.finished) {
       for (const [f, brain] of this.brains) {
-        if (f.alive && !f.held) brain.think(dt, find);
+        if (f.alive && !f.held && f.hitstop <= 0) brain.think(dt, this);
       }
     }
 
@@ -147,27 +148,40 @@ export class World {
     if (this.fighting) this.#checkWinner(dt);
   }
 
-  #onHit({ attacker, target, def, x, y }) {
-    this.effects.burst(x, y, '#fff', 6, 260);
-    this.effects.burst(x, y, target.team.color, 8, 200);
-    this.effects.addShake(def.shake);
-    this.bus.emit('hit', { attacker, target, def });
-    if (!target.alive) {
-      this.effects.burst(x, y, target.team.color, 22, 320);
-      this.effects.addShake(def.shake * 2);
-      this.bus.emit('death', { fighter: target });
+  #onHit({ attacker, target, move, result, x, y }) {
+    const fx = this.effects;
+    const dir = attacker.facing;
+    if (result === 'block' || result === 'guardbreak') {
+      fx.sparks(x, y, '#bfe6ff', 8, 220, -dir);
+      fx.ring(x, y, '#bfe6ff', 12);
+      if (result === 'guardbreak') {
+        fx.ring(x, y, '#ffd34d', 34);
+        fx.addShake(6);
+      }
+    } else {
+      fx.sparks(x, y, '#ffffff', 6 + move.shake, 320, dir);
+      fx.sparks(x, y, target.team.color, 6 + move.shake, 240, dir);
+      fx.ring(x, y, '#ffffff', 10 + move.shake * 2.5);
+      fx.addShake(move.shake);
+    }
+    this.bus.emit('hit', { attacker, target, move, result });
+
+    if (result === 'ko') {
+      fx.sparks(x, y, target.team.color, 30, 420);
+      fx.ring(x, y, target.team.color, 48);
+      fx.addShake(move.shake * 2 + 4);
+      this.bus.emit('ko', { fighter: target });
     }
   }
 
-  /** Empêche les combattants vivants de se traverser. */
+  /** Empêche les combattants debout de se traverser. */
   #separate() {
     const min = CONFIG.fighter.separation;
-    const list = this.fighters.filter((f) => f.alive && !f.held);
+    const list = this.fighters.filter((f) => f.standing && !f.held);
     for (let i = 0; i < list.length; i++) {
       for (let j = i + 1; j < list.length; j++) {
         const a = list[i];
         const b = list[j];
-        if (Math.abs(a.y - b.y) > 40) continue;
         const dx = b.x - a.x;
         const overlap = min - Math.abs(dx);
         if (overlap <= 0) continue;
@@ -189,7 +203,10 @@ export class World {
 
     this.finished = true;
     const winner = alive.size === 1 ? [...alive][0] : null;
-    for (const f of this.fighters) if (f.alive) f.cheering = true;
+    for (const f of this.fighters) {
+      Object.assign(f.input, NEUTRAL_INPUT);
+      if (f.alive) f.cheering = true;
+    }
     this.bus.emit('winner', { teamId: winner });
     this.bus.emit('change');
   }
@@ -197,7 +214,7 @@ export class World {
   #faceEachOther() {
     for (const f of this.fighters) {
       const enemy = this.nearestEnemy(f);
-      if (enemy) f.faceTowards(enemy.x);
+      if (enemy) f.facing = f.visFacing = enemy.x >= f.x ? 1 : -1;
     }
   }
 }

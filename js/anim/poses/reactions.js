@@ -1,0 +1,125 @@
+/** Réactions : coups encaissés, projections, chutes, relevés, garde brisée, saisie. */
+
+const HALF_PI = Math.PI / 2;
+
+export default {
+  // ---- Coups encaissés au sol --------------------------------------------
+  hurt_high_snap: {
+    lean: -0.42, head: -0.6, x: -2,
+    aFu: -0.35, aFf: 0.5, aBu: -0.95, aBf: -0.4,
+    lFt: 0.55, lFs: 0.25, lBt: -0.2, lBs: -0.45,
+  },
+  hurt_high_recoil: {
+    lean: -0.22, head: -0.25,
+    aFu: 0.25, aFf: 1.5, aBu: -0.35, aBf: 0.7,
+    lFt: 0.45, lFs: 0.1, lBt: -0.25, lBs: -0.55,
+  },
+  hurt_low_fold: {
+    lean: 0.78, head: 0.35,
+    aFu: 0.45, aFf: 1.5, aBu: 0.3, aBf: 1.4,
+    lFt: 0.6, lFs: -0.05, lBt: -0.35, lBs: -0.75,
+  },
+  hurt_low_recoil: {
+    lean: 0.5, head: 0.15,
+    aFu: 0.55, aFf: 1.85, aBu: 0.35, aBf: 1.7,
+    lFt: 0.5, lFs: 0, lBt: -0.3, lBs: -0.65,
+  },
+
+  // ---- En l'air -----------------------------------------------------------
+  hurt_air_arch: {
+    anchor: 1, lean: -0.65, head: -0.5,
+    aFu: -2.2, aFf: -1.6, aBu: -2.6, aBf: -2.0,
+    lFt: 0.8, lFs: 0.5, lBt: 0.3, lBs: -0.1,
+  },
+  hurt_air_drift: {
+    anchor: 1, lean: -0.4, head: -0.3,
+    aFu: -1.6, aFf: -0.6, aBu: -2.0, aBf: -1.2,
+    lFt: 0.6, lFs: 0.2, lBt: 0.1, lBs: -0.4,
+  },
+  tumble_ball: {
+    anchor: 1, lean: 0.5, head: 0.3,
+    aFu: 1.5, aFf: 2.8, aBu: 1.2, aBf: 2.6,
+    lFt: 1.7, lFs: 0.3, lBt: 1.4, lBs: 0,
+  },
+  tumble_open: {
+    anchor: 1, lean: -0.2, head: -0.2,
+    aFu: 2.6, aFf: 2.6, aBu: -2.4, aBf: -2.2,
+    lFt: 0.7, lFs: 0.3, lBt: -0.4, lBs: -0.6,
+  },
+
+  // ---- Au sol (corps pivoté de 90°) ---------------------------------------
+  lie_back: {
+    rot: -HALF_PI, lean: 0, head: 0.15,
+    aFu: 2.9, aFf: 3.0, aBu: 0.5, aBf: 0.4,
+    lFt: 0.35, lFs: -0.1, lBt: 0.05, lBs: 0,
+  },
+  lie_back_bounce: {
+    rot: -HALF_PI + 0.25, lean: 0.15, head: 0.4,
+    aFu: 2.4, aFf: 2.2, aBu: 1.0, aBf: 1.3,
+    lFt: 0.9, lFs: 0.5, lBt: 0.5, lBs: 0.3,
+  },
+  lie_front: {
+    rot: HALF_PI, lean: 0, head: -0.3,
+    aFu: 2.8, aFf: 2.6, aBu: 0.4, aBf: 0.3,
+    lFt: 0.1, lFs: -0.3, lBt: -0.1, lBs: -0.5,
+  },
+  lie_front_bounce: {
+    rot: HALF_PI - 0.25, lean: -0.1, head: -0.5,
+    aFu: 2.2, aFf: 2.0, aBu: 0.9, aBf: 0.8,
+    lFt: -0.2, lFs: -0.8, lBt: -0.4, lBs: -1.0,
+  },
+  getup_sit: {
+    rot: -0.9, lean: 0.4,
+    aFu: -0.6, aFf: -0.3, aBu: 0.8, aBf: 1.2,
+    lFt: 1.3, lFs: 0.2, lBt: 1.0, lBs: -0.4,
+  },
+  getup_push: {
+    rot: 0.8, lean: 0.3, head: -0.4,
+    aFu: 0.6, aFf: 0.5, aBu: 0.4, aBf: 0.3,
+    lFt: -0.2, lFs: -0.8, lBt: -0.4, lBs: -1.4,
+  },
+  getup_kneel: {
+    lean: 0.45, head: -0.1,
+    aFu: 1.0, aFf: 1.1, aBu: -0.4, aBf: 0.2,
+    lFt: 1.35, lFs: -0.1, lBt: 0.25, lBs: -1.5,
+  },
+  getup_rise: {
+    lean: 0.3,
+    aFu: 0.8, aFf: 2.0, aBu: 0.3, aBf: 1.8,
+    lFt: 0.7, lFs: -0.15, lBt: -0.2, lBs: -0.9,
+  },
+
+  // ---- Garde brisée : sonné ------------------------------------------------
+  guard_break_fling: {
+    lean: -0.45, head: -0.5,
+    aFu: 2.4, aFf: 2.9, aBu: -2.0, aBf: -1.6,
+    lFt: 0.7, lFs: 0.4, lBt: -0.2, lBs: -0.5,
+  },
+  dizzy_left: {
+    lean: -0.15, head: 0.3,
+    aFu: 0.2, aFf: 0.5, aBu: -0.2, aBf: 0.1,
+    lFt: 0.3, lFs: 0.1, lBt: -0.2, lBs: -0.4,
+  },
+  dizzy_right: {
+    lean: 0.2, head: -0.3,
+    aFu: 0.4, aFf: 0.8, aBu: 0.0, aBf: 0.3,
+    lFt: 0.2, lFs: 0.0, lBt: -0.3, lBs: -0.5,
+  },
+
+  // ---- Saisi au doigt ------------------------------------------------------
+  held_a: {
+    lean: 0, head: 0.2,
+    aFu: 2.9, aFf: 3.0, aBu: 2.3, aBf: 2.6,
+    lFt: 0.3, lFs: 0, lBt: -0.3, lBs: -0.6,
+  },
+  held_b: {
+    lean: 0.05, head: -0.2,
+    aFu: 2.3, aFf: 2.7, aBu: 2.9, aBf: 3.1,
+    lFt: -0.3, lFs: -0.6, lBt: 0.3, lBs: 0,
+  },
+  held_c: {
+    lean: -0.05, head: 0,
+    aFu: 2.6, aFf: 2.5, aBu: 2.6, aBf: 2.8,
+    lFt: 0.1, lFs: -0.4, lBt: 0.05, lBs: -0.2,
+  },
+};
