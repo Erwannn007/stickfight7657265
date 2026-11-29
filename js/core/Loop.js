@@ -2,6 +2,8 @@
  * Boucle de jeu à pas fixe : la simulation avance toujours par `fixedDt`
  * (stable et déterministe), le rendu suit le rythme de l'écran.
  * `timeScale` permet les ralentis (KO) sans toucher à la simulation.
+ * Le rendu reçoit `alpha` (0..1) : la fraction de pas écoulée depuis le dernier
+ * pas de simulation, pour interpoler et rester fluide à toute fréquence d'écran.
  */
 export class Loop {
   #rafId = 0;
@@ -43,7 +45,7 @@ export class Loop {
     }
     if (steps === this.maxSubSteps) this.#acc = 0;
 
-    this.render();
+    this.render(this.#acc / this.fixedDt);
     this.#rafId = requestAnimationFrame(this.#tick);
   };
 }

@@ -16,6 +16,16 @@ export const BONES = [
   ['hip', 'kneeB'], ['kneeB', 'footB'],
 ];
 
+/** Squelette intermédiaire entre deux pas de simulation (rendu fluide). */
+export function lerpSkeleton(a, b, t) {
+  if (!a || a === b || t >= 1) return b;
+  const out = { headRadius: b.headRadius };
+  for (const k of JOINTS) {
+    out[k] = { x: a[k].x + (b[k].x - a[k].x) * t, y: a[k].y + (b[k].y - a[k].y) * t };
+  }
+  return out;
+}
+
 const limb = (from, angle, len) => ({
   x: from.x + Math.sin(angle) * len,
   y: from.y + Math.cos(angle) * len,

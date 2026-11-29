@@ -4,6 +4,9 @@
  *  2. enchaînements (continuer un combo si le coup précédent a touché)
  *  3. décisions (attaquer, courir, sauter, garder la distance)
  *
+ * Les intentions de déplacement sont « engagées » pour un temps minimum, avec
+ * des zones tampons sur les distances : pas de va-et-vient nerveux.
+ *
  * Elle n'écrit que dans `fighter.input` : le Fighter fait le reste.
  */
 import { rand, weightedPick } from '../core/math.js';
@@ -21,11 +24,14 @@ export class FighterBrain {
     this.seenAttack = null;
     this.reaction = null;
     this.blockTimer = 0;
+    this.plan = null; // intention de déplacement engagée : { kind, until }
+    this.clock = 0;
   }
 
   think(dt, world) {
     const { f, ai } = this;
     const i = f.input;
+    this.clock += dt;
     const target = world.nearestEnemy(f);
     if (!target) {
       Object.assign(i, { move: 0, run: false, block: false, attack: null });
@@ -104,7 +110,7 @@ export class FighterBrain {
 
     // En l'air : coup aérien quand on arrive sur la cible.
     if (!f.onGround) {
-      if (f.state === 'air' && dist < 75 && f.vy > -300 && Math.random() < 0.7) i.attack = pickOne(ms.air);
+      if (f.state === 'air' && dist < 58 && f.vy > -200 && Math.random() < 0.8) i.attack = pickOne(ms.air);
       i.move = dir;
       return;
     }
@@ -115,6 +121,7 @@ export class FighterBrain {
       i.attack = null;
       i.run = false;
       i.move = dist < 70 ? -dir * 0.7 : 0;
+      this.plan = null;
       return;
     }
 
@@ -138,20 +145,45 @@ export class FighterBrain {
     }
 
     // Saut d'approche (suivi d'un coup aérien).
-    if (dist > 90 && dist < 210 && Math.random() < ai.jumpiness) {
+    if (dist > 90 && dist < 210 && Math.random() < ai.jumpiness * 0.5) {
       i.jump = true;
       i.move = dir;
+      this.plan = null;
       return;
     }
 
-    if (dist > ai.runDistance) {
+    this.#move(dist, dir);
+  }
+
+  /** Déplacement avec engagement : on ne change d'intention qu'à l'expiration du plan. */
+  #move(dist, dir) {
+    const { ai } = this;
+    const i = this.f.input;
+    const near = ai.preferredRange;
+    const plan = this.plan;
+    const expired = !plan || this.clock >= plan.until;
+
+    // Changements forcés (hors engagement) : arrivé au contact ou trop loin.
+    const arrived = plan?.kind === 'approach' && dist <= near;
+    const tooFar = plan?.kind !== 'approach' && dist > near + 60;
+
+    if (expired || arrived || tooFar) {
+      let kind;
+      if (dist > near + 12) kind = 'approach';
+      else if (dist < near - 8 && Math.random() < ai.patience * 2) kind = 'retreat';
+      else kind = Math.random() < ai.patience ? 'retreat' : 'hold';
+      const duration = kind === 'approach' ? rand(0.35, 0.7) : kind === 'retreat' ? rand(0.2, 0.4) : rand(0.25, 0.5);
+      this.plan = { kind, until: this.clock + duration, speed: rand(0.75, 1) };
+    }
+
+    const p = this.plan;
+    if (p.kind === 'approach') {
       i.move = dir;
-      i.run = true;
-    } else if (dist > ai.preferredRange) {
-      i.move = dir;
-      i.run = i.run && dist > ai.preferredRange + 50;
-    } else if (Math.random() < ai.patience) {
-      i.move = -dir * rand(0.5, 1); // recule pour jouer la distance
+      // Course avec hystérésis : on démarre loin, on ne s'arrête de courir que près.
+      if (dist > ai.runDistance) i.run = true;
+      else if (dist < near + 40) i.run = false;
+    } else if (p.kind === 'retreat') {
+      i.move = -dir * p.speed * 0.8;
       i.run = false;
     } else {
       i.move = 0;

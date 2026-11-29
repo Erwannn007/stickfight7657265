@@ -53,6 +53,8 @@ export class Effects {
     this.shake = Math.max(0, this.shake - E.shakeDecay * dt * Math.max(1, this.shake));
     for (const p of this.particles) {
       p.life -= dt;
+      p.px = p.x;
+      p.py = p.y;
       p.vy += G * p.gravity * dt;
       if (p.kind === 'dust') { p.vx *= 0.92; p.size += dt * 4; }
       p.x += p.vx * dt;

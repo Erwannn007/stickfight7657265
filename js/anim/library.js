@@ -69,6 +69,8 @@ registerClip({ id: 'land_hard', duration: 0.42, blend: 0.03, keys: [[0, 'land_ha
 
 // ---- Réactions ----------------------------------------------------------------
 registerClip({ id: 'hurt_high', duration: 0.3, blend: 0.02, keys: [[0, 'hurt_high_snap'], [0.35, 'hurt_high_snap'], [0.75, 'hurt_high_recoil'], [1, 'guard']] });
+registerClip({ id: 'hurt_high_2', duration: 0.3, blend: 0.02, keys: [[0, 'hurt_high_twist'], [0.35, 'hurt_high_twist'], [0.75, 'hurt_high_recoil'], [1, 'guard']] });
+registerClip({ id: 'hurt_back', duration: 0.32, blend: 0.02, keys: [[0, 'hurt_back_push'], [0.4, 'hurt_back_push'], [1, 'guard']] });
 registerClip({ id: 'hurt_low', duration: 0.3, blend: 0.02, keys: [[0, 'hurt_low_fold'], [0.4, 'hurt_low_fold'], [0.75, 'hurt_low_recoil'], [1, 'guard']] });
 registerClip({ id: 'hurt_air', duration: 0.5, blend: 0.02, keys: [[0, 'hurt_air_arch'], [1, 'hurt_air_drift']] });
 registerClip({ id: 'tumble', duration: 0.4, loop: true, interp: 'catmull', blend: 0.05, keys: [[0, 'tumble_ball'], [0.5, 'tumble_open']] });

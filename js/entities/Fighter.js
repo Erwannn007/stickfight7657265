@@ -6,8 +6,9 @@
  * (rempli par l'IA, ou demain par un joueur).
  */
 import { CONFIG } from '../config.js';
-import { rand, approach } from '../core/math.js';
+import { rand, approach, clamp } from '../core/math.js';
 import { Animator } from '../anim/Animator.js';
+import { FootIK } from '../anim/FootIK.js';
 import { MOVES } from '../combat/moves/index.js';
 import { computeSkeleton, JOINTS } from './skeleton.js';
 import { Ragdoll } from './Ragdoll.js';
@@ -32,7 +33,7 @@ export class Fighter {
     this.vx = 0;
     this.vy = 0;
     this.facing = facing;
-    this.visFacing = facing;
+    this.lastFacing = facing;
     this.onGround = false;
 
     // Légère variation pour que deux clones ne soient pas identiques.
@@ -45,6 +46,10 @@ export class Fighter {
 
     this.input = { move: 0, run: false, face: 0, jump: false, attack: null, block: false, dash: false };
     this.anim = new Animator(character);
+    this.ik = new FootIK();
+    this.additive = { lean: 0 };
+    this.accelLean = 0;
+    this.lastVx = 0;
     this.phase = 0;
     this.attack = null;
     this.cooldown = 0;
@@ -64,6 +69,7 @@ export class Fighter {
     this.stateData = {};
     STATES.air.enter(this, {});
     this.skeleton = computeSkeleton(this, this.anim.update(0, 0), facing, character.body);
+    this.prevSkeleton = this.skeleton;
   }
 
   // ---- Lecture d'état ------------------------------------------------------
@@ -97,6 +103,11 @@ export class Fighter {
   accelerate(target, accel, dt) { this.vx = approach(this.vx, target, accel * dt); }
   turnToInput() { if (this.input.face) this.facing = this.input.face; }
 
+  /** Oriente sans animation de demi-tour (placement initial). */
+  setFacing(dir) {
+    this.facing = this.lastFacing = dir;
+  }
+
   advancePhase(dt, stride, footsteps) {
     const prev = this.phase;
     this.phase += (this.vx * this.facing * dt) / stride;
@@ -122,6 +133,7 @@ export class Fighter {
     const dir = attacker.facing;
     const facingAttacker = Math.sign(attacker.x - this.x) !== -this.facing;
     const k = 1 / this.stats.weight;
+    const force = move.damage / 10;
 
     if ((this.state === 'block' || this.state === 'blockstun') && facingAttacker) {
       this.guard -= move.guardDamage * attacker.stats.power;
@@ -159,19 +171,19 @@ export class Fighter {
       // Frappé de face : bascule en arrière (rotation négative), de dos : en avant.
       const back = this.facing === -dir ? -1 : 1;
       const rate = move.reaction === 'knockdown' ? 9 : 6 + kbx / 60;
-      this.change('launched', { spinRate: back * rate });
+      this.change('launched', { spinRate: back * rate, force });
     } else if (!this.onGround || kby > F.airborneKnock) {
       this.vy = -kby;
       this.onGround = false;
-      this.change('hurtair');
+      this.change('hurtair', { force });
     } else {
-      this.change('hurt', { time: move.hitstun, height: move.height });
+      this.change('hurt', { time: move.hitstun, height: move.height, back: !facingAttacker, force });
     }
     return 'hit';
   }
 
   die() {
-    this.ragdoll = new Ragdoll(this.skeleton, this.vx, this.vy);
+    this.ragdoll = new Ragdoll(this.skeleton, this.prevSkeleton, this.vx, this.vy);
     this.change('dead');
   }
 
@@ -196,6 +208,7 @@ export class Fighter {
   // ---- Simulation ----------------------------------------------------------
 
   update(dt, bounds) {
+    this.prevSkeleton = this.skeleton;
     this.flash = Math.max(0, this.flash - dt);
     this.jitter = Math.max(0, this.jitter - dt);
 
@@ -222,10 +235,29 @@ export class Fighter {
       this.#physics(dt, bounds);
     }
 
-    this.visFacing = approach(this.visFacing, this.facing, F.turnSpeed * dt);
-    const pose = this.anim.update(dt, this.phase);
-    this.skeleton = computeSkeleton(this, pose, this.visFacing, this.character.body, this.spin, bounds.groundY);
+    // Demi-tour : la pose est mise en miroir puis l'inertie fait tourner le corps.
+    if (this.facing !== this.lastFacing) {
+      this.lastFacing = this.facing;
+      this.anim.flip();
+      this.spin = -this.spin;
+    }
+
+    const st = STATES[this.state];
+    const body = this.character.body;
+    this.#updateAccelLean(dt, !!st.leanWithSpeed);
+    const pose = this.anim.update(dt, this.phase, this.additive);
+    this.skeleton = computeSkeleton(this, pose, this.facing, body, this.spin, bounds.groundY);
+    this.ik.apply(this.skeleton, dt, this.onGround && !!st.plant, bounds.groundY, body, this.facing);
     this.#recordTrail(dt, this.#isFast());
+  }
+
+  /** Le buste se penche quand on accélère, se redresse quand on freine. */
+  #updateAccelLean(dt, active) {
+    const ax = (this.vx - this.lastVx) / dt;
+    this.lastVx = this.vx;
+    const target = active ? clamp(ax * this.facing * 0.00012, -0.3, 0.3) : 0;
+    this.accelLean += (target - this.accelLean) * Math.min(1, dt * 8);
+    this.additive.lean = this.accelLean;
   }
 
   #physics(dt, { minX, maxX, groundY }) {

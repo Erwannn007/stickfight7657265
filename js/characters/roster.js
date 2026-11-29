@@ -26,7 +26,7 @@ defineCharacter({
   stance: 'ninja',
   locomotion: 'ninja',
   moveset: 'ninja',
-  stats: { health: 105, walkSpeed: 125, runSpeed: 410, jumpPower: 660, power: 1.0, weight: 0.9 },
+  stats: { health: 115, walkSpeed: 125, runSpeed: 410, jumpPower: 660, power: 1.1, weight: 0.9 },
   ai: { blockSkill: 0.35, dodgeSkill: 0.3, jumpiness: 0.16, preferredRange: 34 },
 });
 

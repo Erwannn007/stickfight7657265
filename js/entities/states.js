@@ -7,11 +7,13 @@
  *  exit(f)            à la sortie
  *  actionable         l'IA peut donner des ordres dans cet état
  *  invuln             ne peut pas être touché (bool ou fonction)
+ *  plant              pieds ancrés au sol (IK) quand ils touchent le sol
+ *  leanWithSpeed      le buste se penche avec l'accélération
  *
  * Ajouter un comportement = ajouter un état ici, sans toucher au reste.
  */
 import { CONFIG } from '../config.js';
-import { wrapAngle } from '../core/math.js';
+import { wrapAngle, clamp, lerp } from '../core/math.js';
 
 const F = CONFIG.fighter;
 
@@ -26,11 +28,25 @@ function groundActions(f) {
 }
 
 const airClip = (f) => (f.vy < -220 ? 'jump_rise' : f.vy < 160 ? 'jump_apex' : 'fall');
+const pickOne = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+/** Réaction physique des membres à un coup, proportionnelle à sa force. */
+function flinch(f, force, { head = -12, lean = -4 } = {}) {
+  const a = f.anim;
+  a.impulse('head', head * force);
+  a.impulse('lean', lean * force);
+  a.impulse('aFu', -9 * force);
+  a.impulse('aFf', -6 * force);
+  a.impulse('aBu', -12 * force);
+  a.impulse('aBf', -7 * force);
+}
 
 export const STATES = {
   // ---- Locomotion ---------------------------------------------------------
   idle: {
     actionable: true,
+    plant: true,
+    leanWithSpeed: true,
     enter(f) { f.anim.play(f.cheering ? 'victory' : 'idle', { blend: 0.14 }); },
     update(f, dt) {
       f.friction(dt, F.groundFriction);
@@ -43,7 +59,8 @@ export const STATES = {
 
   move: {
     actionable: true,
-    enter(f) { f.anim.play(f.input.run ? 'run' : 'walk', { blend: 0.12 }); },
+    leanWithSpeed: true,
+    enter(f) { f.anim.playBlend('walk', 'run', { blend: 0.12 }); },
     update(f, dt) {
       const i = f.input;
       if (groundActions(f)) return;
@@ -57,12 +74,18 @@ export const STATES = {
       const run = i.run && dir === f.facing;
       const target = dir * Math.abs(i.move) * (run ? f.stats.runSpeed : f.stats.walkSpeed);
       f.accelerate(target, F.groundAccel, dt);
-      f.anim.play(run ? 'run' : 'walk', { blend: 0.18 });
-      f.advancePhase(dt, run ? F.runStride : F.walkStride, run);
+
+      // Marche → course en continu selon la vitesse, foulée synchronisée.
+      const forward = f.vx * f.facing;
+      const mix = clamp((forward - f.stats.walkSpeed) / (f.stats.runSpeed - f.stats.walkSpeed), 0, 1);
+      f.anim.playBlend('walk', 'run');
+      f.anim.mix = mix;
+      f.advancePhase(dt, lerp(F.walkStride, F.runStride, mix), mix > 0.6);
     },
   },
 
   skid: {
+    leanWithSpeed: true,
     enter(f) {
       f.anim.play('skid', { restart: true });
       f.anim.impulse('lean', -3);
@@ -97,6 +120,7 @@ export const STATES = {
 
   // ---- Saut ---------------------------------------------------------------
   jumpsquat: {
+    plant: true,
     enter(f) { f.anim.play('jump_squat', { restart: true }); },
     update(f, dt) {
       f.friction(dt, 4);
@@ -127,6 +151,7 @@ export const STATES = {
   },
 
   land: {
+    plant: true,
     enter(f, { hard = false }) {
       f.anim.play(hard ? 'land_hard' : 'land', { restart: true });
       f.anim.impulse('lean', hard ? 7 : 3);
@@ -143,6 +168,7 @@ export const STATES = {
 
   // ---- Attaque ------------------------------------------------------------
   attack: {
+    plant: true,
     enter(f, { move, chain }) {
       f.attack = { move, time: 0, hasHit: false, lunged: false };
       f.input.attack = null;
@@ -173,6 +199,7 @@ export const STATES = {
   // ---- Défense ------------------------------------------------------------
   block: {
     actionable: true,
+    plant: true,
     enter(f) { f.anim.play('block', { blend: 0.05 }); },
     update(f, dt) {
       f.friction(dt, F.groundFriction);
@@ -182,6 +209,7 @@ export const STATES = {
   },
 
   blockstun: {
+    plant: true,
     enter(f) {
       f.anim.play('block_hit', { restart: true });
       f.anim.impulse('lean', -5);
@@ -193,6 +221,7 @@ export const STATES = {
   },
 
   guardbreak: {
+    plant: true,
     enter(f) {
       f.anim.play('guard_break', { restart: true, duration: 0.9 });
       f.anim.impulse('head', -10);
@@ -208,10 +237,13 @@ export const STATES = {
 
   // ---- Coups encaissés ----------------------------------------------------
   hurt: {
-    enter(f, { time, height }) {
+    plant: true,
+    enter(f, { time, height, back = false, force = 1 }) {
       const low = height === 'low';
-      f.anim.play(low ? 'hurt_low' : 'hurt_high', { restart: true, duration: Math.max(time, 0.2) });
-      f.anim.impulse(low ? 'lean' : 'head', low ? 5 : -12);
+      // Frappé de dos, au ventre ou au visage : réactions différentes, plusieurs variantes.
+      const clip = back ? 'hurt_back' : low ? 'hurt_low' : pickOne(['hurt_high', 'hurt_high_2']);
+      f.anim.play(clip, { restart: true, duration: Math.max(time, 0.2) });
+      flinch(f, force, back ? { head: 10, lean: 6 } : low ? { head: 6, lean: 6 } : {});
     },
     update(f, dt) {
       f.friction(dt, 7);
@@ -220,18 +252,19 @@ export const STATES = {
   },
 
   hurtair: {
-    enter(f) {
+    enter(f, { force = 1 }) {
       f.anim.play('hurt_air', { restart: true });
-      f.anim.impulse('head', -10);
+      flinch(f, force);
     },
     update() {},
     land(f) { f.change('land', { hard: true }); },
   },
 
   launched: {
-    enter(f, { spinRate }) {
+    enter(f, { spinRate, force = 1 }) {
       f.spinRate = spinRate;
       f.anim.play('tumble', { blend: 0.05 });
+      flinch(f, force * 1.5);
     },
     update(f, dt) {
       f.spin += f.spinRate * dt;

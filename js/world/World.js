@@ -214,7 +214,7 @@ export class World {
   #faceEachOther() {
     for (const f of this.fighters) {
       const enemy = this.nearestEnemy(f);
-      if (enemy) f.facing = f.visFacing = enemy.x >= f.x ? 1 : -1;
+      if (enemy) f.setFacing(enemy.x >= f.x ? 1 : -1);
     }
   }
 }

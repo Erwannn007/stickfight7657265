@@ -14,7 +14,12 @@ const G = CONFIG.world.gravity;
 const EXTRA = [['head', 'neck'], ['head', 'hip', 0.15], ['kneeF', 'kneeB', 0.05]];
 
 export class Ragdoll {
-  constructor(skeleton, vx, vy) {
+  /**
+   * @param skeleton     squelette au moment de la mort
+   * @param prev         squelette du pas précédent : chaque membre garde sa vitesse
+   * @param vx, vy       impulsion du coup fatal
+   */
+  constructor(skeleton, prev, vx, vy) {
     this.headRadius = skeleton.headRadius;
     this.index = Object.fromEntries(JOINTS.map((k, i) => [k, i]));
     this.pinned = null;
@@ -24,8 +29,10 @@ export class Ragdoll {
     this.points = JOINTS.map((k) => {
       const j = skeleton[k];
       const spin = ((hipY - j.y) / 40) * R.spin * Math.sign(vx || 1);
-      const pvx = vx + spin + rand(-20, 20);
-      const pvy = vy + rand(-20, 20);
+      const motionX = prev ? (j.x - prev[k].x) / DT : 0;
+      const motionY = prev ? (j.y - prev[k].y) / DT : 0;
+      const pvx = vx + spin + motionX * 0.8 + rand(-20, 20);
+      const pvy = vy + motionY * 0.8 + rand(-20, 20);
       return { x: j.x, y: j.y, px: j.x - pvx * DT, py: j.y - pvy * DT, r: k === 'head' ? this.headRadius : 2 };
     });
 
@@ -103,7 +110,7 @@ export class Ragdoll {
 
   toSkeleton() {
     const sk = { headRadius: this.headRadius };
-    JOINTS.forEach((k, i) => { sk[k] = this.points[i]; });
+    JOINTS.forEach((k, i) => { sk[k] = { x: this.points[i].x, y: this.points[i].y }; });
     return sk;
   }
 }

@@ -65,7 +65,7 @@ defineMove({
 defineMove({
   id: 'sweep',
   duration: 0.48, active: [0.36, 0.66], cancel: 0.8,
-  range: [0, 40], striker: 'footF', hitRadius: 10,
+  range: [0, 34], striker: 'footF', hitRadius: 10,
   damage: 8, knockback: { x: 130, y: 220 }, height: 'low', reaction: 'knockdown', hitstop: 0.08, shake: 4,
   weight: 1.2,
   keys: [

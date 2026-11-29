@@ -14,6 +14,16 @@ export default {
     aFu: 0.25, aFf: 1.5, aBu: -0.35, aBf: 0.7,
     lFt: 0.45, lFs: 0.1, lBt: -0.25, lBs: -0.55,
   },
+  hurt_high_twist: {
+    lean: -0.3, head: 0.45, x: -1,
+    aFu: 0.9, aFf: 0.3, aBu: -1.3, aBf: -0.8,
+    lFt: 0.3, lFs: 0.2, lBt: -0.35, lBs: -0.6,
+  },
+  hurt_back_push: {
+    lean: 0.55, head: -0.5, x: 2,
+    aFu: -1.0, aFf: -0.4, aBu: -1.4, aBf: -0.9,
+    lFt: 0.65, lFs: 0.35, lBt: -0.15, lBs: -0.5,
+  },
   hurt_low_fold: {
     lean: 0.78, head: 0.35,
     aFu: 0.45, aFf: 1.5, aBu: 0.3, aBf: 1.4,

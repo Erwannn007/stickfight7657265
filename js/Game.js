@@ -45,7 +45,7 @@ export class Game {
 
     this.loop = new Loop({
       update: (dt) => this.world.step(dt),
-      render: () => this.renderer.render(this.world),
+      render: (alpha) => this.renderer.render(this.world, alpha),
       frame: (realDt) => this.#updateSlowmo(realDt),
       fixedDt: CONFIG.sim.fixedDt,
       maxSubSteps: CONFIG.sim.maxSubSteps,

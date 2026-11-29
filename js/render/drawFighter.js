@@ -65,8 +65,7 @@ function drawShadow(ctx, sk, groundY) {
   ctx.fill();
 }
 
-function drawBars(ctx, f) {
-  const sk = f.skeleton;
+function drawBars(ctx, f, sk) {
   const w = 30;
   const x = Math.round(sk.head.x - w / 2);
   const y = Math.min(sk.head.y, sk.neck.y) - sk.headRadius - 11;
@@ -81,18 +80,18 @@ function drawBars(ctx, f) {
   ctx.fillRect(x, y + 4, w * guard, 1.5);
 }
 
-export function drawFighter(ctx, f, { groundY, showBars }) {
+export function drawFighter(ctx, f, { groundY, showBars }, sk = f.skeleton) {
   const ox = f.jitter > 0 ? (Math.random() - 0.5) * 3 : 0;
   if (ox) ctx.translate(ox, 0);
 
-  drawShadow(ctx, f.skeleton, groundY);
+  drawShadow(ctx, sk, groundY);
   drawTrail(ctx, f);
   const color = f.flash > 0 ? '#ffffff' : f.alive ? f.team.color : f.team.dark;
   const back = f.alive ? f.team.dark : '#2a2f3d';
   ctx.globalAlpha = f.alive ? 1 : 0.85;
-  drawSkeleton(ctx, f.skeleton, color, back, f.character.body.lineWidth);
+  drawSkeleton(ctx, sk, color, back, f.character.body.lineWidth);
   ctx.globalAlpha = 1;
-  if (showBars && f.alive) drawBars(ctx, f);
+  if (showBars && f.alive) drawBars(ctx, f, sk);
 
   if (ox) ctx.translate(-ox, 0);
 }

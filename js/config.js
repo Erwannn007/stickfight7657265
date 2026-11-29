@@ -59,8 +59,7 @@ export const CONFIG = Object.freeze({
     guardRegen: 18,
     wallBounceSpeed: 380,
     torsoThickness: 4,
-    separation: 18,
-    turnSpeed: 12,
+    separation: 22,
   },
 
   ragdoll: {

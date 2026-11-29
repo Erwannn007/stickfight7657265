@@ -4,6 +4,7 @@
  */
 import { CONFIG } from '../config.js';
 import { drawFighter } from './drawFighter.js';
+import { lerpSkeleton } from '../entities/skeleton.js';
 
 const W = CONFIG.world;
 const C = CONFIG.render.colors;
@@ -72,7 +73,8 @@ export class Renderer {
     ctx.fillRect(0, W.groundY, w, 2);
   }
 
-  render(world) {
+  /** @param {number} alpha fraction du pas de simulation en cours (interpolation) */
+  render(world, alpha = 1) {
     const { ctx } = this;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 
@@ -85,29 +87,32 @@ export class Renderer {
 
     const opts = { groundY: world.bounds.groundY, showBars: world.fighting };
     // Les morts derrière, les vivants devant.
-    for (const f of world.fighters) if (!f.alive) drawFighter(ctx, f, opts);
-    for (const f of world.fighters) if (f.alive) drawFighter(ctx, f, opts);
+    const draw = (f) => drawFighter(ctx, f, opts, lerpSkeleton(f.prevSkeleton, f.skeleton, alpha));
+    for (const f of world.fighters) if (!f.alive) draw(f);
+    for (const f of world.fighters) if (f.alive) draw(f);
 
-    this.#drawEffects(ctx, world.effects);
+    this.#drawEffects(ctx, world.effects, alpha);
   }
 
-  #drawEffects(ctx, fx) {
+  #drawEffects(ctx, fx, alpha) {
     ctx.lineCap = 'round';
     for (const p of fx.particles) {
       const a = p.life / p.maxLife;
       ctx.globalAlpha = a;
+      const x = p.px === undefined ? p.x : p.px + (p.x - p.px) * alpha;
+      const y = p.py === undefined ? p.y : p.py + (p.y - p.py) * alpha;
       if (p.kind === 'spark') {
         // Trait étiré dans le sens du mouvement.
         ctx.strokeStyle = p.color;
         ctx.lineWidth = p.size;
         ctx.beginPath();
-        ctx.moveTo(p.x, p.y);
-        ctx.lineTo(p.x - p.vx * 0.025, p.y - p.vy * 0.025);
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - p.vx * 0.025, y - p.vy * 0.025);
         ctx.stroke();
       } else {
         ctx.fillStyle = p.color;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.arc(x, y, p.size, 0, Math.PI * 2);
         ctx.fill();
       }
     }
