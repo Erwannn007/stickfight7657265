@@ -62,6 +62,17 @@ export class Effects {
     }
   }
 
+  /** Nuage de souffle (expiration). */
+  puff(x, y, dir, alpha = 0.2) {
+    for (let i = 0; i < 3; i++) {
+      const life = rand(0.5, 0.9);
+      this.#push({
+        kind: 'dust', x: x + rand(-1, 1), y: y + rand(-1, 1), vx: dir * rand(20, 45), vy: rand(-12, -4),
+        life, maxLife: life, size: rand(1, 1.8), color: `rgba(235,242,255,${alpha})`, gravity: -0.01,
+      });
+    }
+  }
+
   /** Goutte de sueur (fatigue). */
   sweat(x, y, dir) {
     const life = rand(0.4, 0.7);

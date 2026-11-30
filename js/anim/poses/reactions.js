@@ -197,30 +197,63 @@ export default {
   },
 
   // ---- Fatigue et récupération ---------------------------------------------
+  // En combat : garde basse, une main sur le côté, voûté.
   tired_hunch: {
-    lean: 0.4, head: 0.28, lift: -1.5,
-    aFu: 0.5, aFf: 1.7, aBu: 0.3, aBf: 1.5,
+    lean: 0.4, head: 0.25, lift: -1.5,
+    aFu: 0.5, aFf: 1.7, aBu: -0.55, aBf: 0.45,
     lFt: 0.42, lFs: 0.02, lBt: -0.26, lBs: -0.58,
   },
   tired_heave: {
-    lean: 0.5, head: 0.18, lift: -2.6,
-    aFu: 0.42, aFf: 1.45, aBu: 0.24, aBf: 1.3,
+    lean: 0.5, head: 0.15, lift: -2.6,
+    aFu: 0.42, aFf: 1.45, aBu: -0.5, aBf: 0.5,
     lFt: 0.46, lFs: -0.04, lBt: -0.24, lBs: -0.64,
   },
+
+  // Plié en deux, mains sur les genoux, la tête relevée pour surveiller.
   rest_knees_in: {
-    lean: 0.92, head: -0.35, lift: -1,
-    aFu: 0.55, aFf: 0.25, aBu: 0.45, aBf: 0.2,
-    lFt: 0.45, lFs: -0.05, lBt: -0.15, lBs: -0.45,
+    lean: 1.1, head: -0.85, lift: -0.6,
+    aFu: -0.48, aFf: -0.42, aBu: -0.56, aBf: -0.42,
+    lFt: 0.8, lFs: 0.05, lBt: -0.25, lBs: -0.6,
   },
   rest_knees_out: {
-    lean: 0.8, head: -0.48, lift: 0.4,
-    aFu: 0.6, aFf: 0.3, aBu: 0.5, aBf: 0.25,
-    lFt: 0.42, lFs: -0.02, lBt: -0.16, lBs: -0.42,
+    lean: 1.0, head: -0.72, lift: 0.5,
+    aFu: -0.42, aFf: -0.36, aBu: -0.5, aBf: -0.36,
+    lFt: 0.74, lFs: 0.06, lBt: -0.24, lBs: -0.55,
   },
+
+  // Debout, mains sur les hanches, tête renversée.
+  rest_hips_in: {
+    lean: -0.06, head: -0.28,
+    aFu: 0.55, aFf: -0.43, aBu: -0.55, aBf: 0.43,
+    lFt: 0.22, lFs: 0.05, lBt: -0.22, lBs: -0.26,
+  },
+  rest_hips_out: {
+    lean: 0.06, head: -0.08, lift: -1,
+    aFu: 0.6, aFf: -0.38, aBu: -0.5, aBf: 0.48,
+    lFt: 0.24, lFs: 0.02, lBt: -0.22, lBs: -0.3,
+  },
+
+  // Mains sur la tête, cambré, souffle vers le ciel.
+  rest_head_in: {
+    lean: -0.18, head: -0.38,
+    aFu: 2.4, aFf: 3.9, aBu: -2.4, aBf: 2.37,
+    lFt: 0.26, lFs: 0.06, lBt: -0.26, lBs: -0.3,
+  },
+  rest_head_out: {
+    lean: -0.08, head: -0.18, lift: -0.8,
+    aFu: 2.3, aFf: 3.85, aBu: -2.3, aBf: 2.42,
+    lFt: 0.28, lFs: 0.04, lBt: -0.26, lBs: -0.34,
+  },
+
   recover_stretch: {
     lean: -0.15, head: -0.3, lift: 1,
     aFu: 2.6, aFf: 3.0, aBu: 2.4, aBf: 2.9,
     lFt: 0.2, lFs: 0.05, lBt: -0.2, lBs: -0.25,
+  },
+  recover_shake: {
+    lean: 0.08, head: 0.1,
+    aFu: 0.15, aFf: 0.35, aBu: -0.1, aBf: 0.2,
+    lFt: 0.25, lFs: 0.05, lBt: -0.22, lBs: -0.3,
   },
   exhausted_slump: {
     lean: 0.65, head: 0.45, lift: -3,

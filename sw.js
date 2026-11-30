@@ -4,7 +4,7 @@
  * mise à jour en arrière-plan. Incrémenter VERSION à chaque déploiement
  * pour purger les anciens caches.
  */
-const VERSION = 'v8';
+const VERSION = 'v9';
 const CACHE = `stickfight-${VERSION}`;
 
 const ASSETS = [

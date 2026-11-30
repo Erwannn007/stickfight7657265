@@ -111,7 +111,7 @@ Chaque combattant a deux barres : **vie** (verte → rouge) et **énergie** (amb
 - Elle se recharge au repos, moins vite en marchant, presque pas en plein effort.
 - **Fatigué** (< 25 %, jusqu'à repasser 50 %) : plus lent, ne court plus, frappe moins vite, posture voûtée, halète, transpire ; la barre clignote.
 - **À bout de souffle** (0 %) : il titube un instant, vulnérable.
-- L'IA fatiguée **se met à l'abri** (loin des ennemis, vers ses alliés) et **récupère mains sur les genoux**, puis se redresse en s'étirant ; ses coéquipiers la couvrent, et l'équipe adverse vise les combattants épuisés.
+- L'IA fatiguée **se met à l'abri** (loin des ennemis, vers ses alliés) et récupère : **plié en deux mains sur les genoux**, **debout mains sur les hanches** ou **mains sur la tête**, en changeant de posture au fil du repos ; petits nuages de souffle à chaque expiration (bien visibles sur le lac gelé). Elle se relève en s'étirant et en secouant les bras ; ses coéquipiers la couvrent, et l'équipe adverse vise les combattants épuisés.
 
 Couche « vivante » sur toutes les animations : **respiration** (plus rapide et ample avec l'effort), **tête qui suit la cible**, **gestes au repos** quand rien ne menace (rouler les épaules, craquer la nuque, s'étirer, moulinet avec l'arme). Réglages dans `CONFIG.energy` et `CONFIG.breath`.
 

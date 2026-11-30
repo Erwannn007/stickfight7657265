@@ -640,10 +640,20 @@ export const STATES = {
     plant: true,
     groundOnly: true,
     edgeStop: true,
-    enter(f) { f.anim.play('rest'); },
+    // Posture au hasard (souvent plié en deux), puis on en change au fil du repos.
+    enter(f) {
+      const r = Math.random();
+      f.anim.play(r < 0.5 ? 'rest' : r < 0.8 ? 'rest_hips' : 'rest_head');
+      f.stateData.next = rand(0.8, 1.3);
+    },
     update(f, dt) {
       f.friction(dt, F.groundFriction);
       if (groundActions(f)) return;
+      if (f.stateTime > f.stateData.next) {
+        const options = ['rest', 'rest_hips', 'rest_head'].filter((c) => c !== f.anim.name);
+        f.anim.play(pickOne(options));
+        f.stateData.next = f.stateTime + rand(1.3, 2.2);
+      }
       if (Math.abs(f.input.move) > 0.1) return f.change('move');
       const full = f.energy >= f.maxEnergy * 0.95;
       if (full || (!f.input.rest && f.stateTime > 0.4)) f.change(full || !f.tired ? 'recover' : 'idle');

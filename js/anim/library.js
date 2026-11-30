@@ -96,9 +96,12 @@ registerClip({ id: 'teeter', duration: 0.55, loop: true, interp: 'catmull', blen
 
 // ---- Fatigue, repos, gestes au repos -----------------------------------------------
 registerClip({ id: 'tired', duration: 0.9, loop: true, interp: 'catmull', blend: 0.3, keys: [[0, 'tired_hunch'], [0.5, 'tired_heave']] });
-registerClip({ id: 'rest', duration: 1.7, loop: true, interp: 'catmull', blend: 0.35, keys: [[0, 'rest_knees_in'], [0.5, 'rest_knees_out']] });
-registerClip({ id: 'recover', duration: 0.9, blend: 0.2, keys: [[0, 'rest_knees_out'], [0.45, 'recover_stretch'], [0.6, 'recover_stretch', { 'lift+': -0.5 }], [1, 'guard']] });
-registerClip({ id: 'exhausted', duration: 0.8, blend: 0.06, keys: [[0, 'exhausted_slump'], [0.45, 'exhausted_slump', { 'lean+': 0.08, 'lift+': -0.6 }], [1, 'tired_hunch']] });
+// Récupération : trois postures, enchaînées au fil du repos.
+registerClip({ id: 'rest', duration: 1.6, loop: true, interp: 'catmull', blend: 0.45, keys: [[0, 'rest_knees_in'], [0.5, 'rest_knees_out']] });
+registerClip({ id: 'rest_hips', duration: 1.5, loop: true, interp: 'catmull', blend: 0.6, keys: [[0, 'rest_hips_in'], [0.5, 'rest_hips_out']] });
+registerClip({ id: 'rest_head', duration: 1.7, loop: true, interp: 'catmull', blend: 0.6, keys: [[0, 'rest_head_in'], [0.5, 'rest_head_out']] });
+registerClip({ id: 'recover', duration: 1.1, blend: 0.3, keys: [[0, 'rest_hips_in'], [0.35, 'recover_stretch'], [0.5, 'recover_stretch', { 'lift+': -0.6 }], [0.66, 'recover_shake'], [0.74, 'recover_shake', { 'aFu+': 0.25, 'aBu+': -0.2, 'lift+': 0.6 }], [0.82, 'recover_shake'], [1, 'guard']] });
+registerClip({ id: 'exhausted', duration: 0.9, blend: 0.06, keys: [[0, 'exhausted_slump'], [0.35, 'exhausted_slump', { 'lean+': 0.1, 'lift+': -0.8 }], [1, 'rest_knees_in']] });
 registerClip({ id: 'fidget_shoulders', duration: 1.2, blend: 0.15, keys: [[0, 'guard'], [0.28, 'guard', { aFu: 0.3, aFf: 1.1, aBu: 0.2, aBf: 0.9, 'head+': 0.3 }], [0.5, 'guard', { aFu: 0.5, aFf: 1.4, aBu: 0.35, aBf: 1.2, 'head+': -0.2, 'lift+': 1 }], [0.72, 'guard', { aFu: 0.25, aFf: 1.0, aBu: 0.15, aBf: 0.85, 'head+': 0.2 }], [1, 'guard']] });
 registerClip({ id: 'fidget_neck', duration: 1.4, blend: 0.15, keys: [[0, 'guard'], [0.3, 'guard', { 'head+': 0.45, 'lean+': 0.03 }], [0.62, 'guard', { 'head+': -0.38, 'lean+': -0.02 }], [1, 'guard']] });
 registerClip({ id: 'fidget_stretch', duration: 1.6, blend: 0.15, keys: [[0, 'guard'], [0.4, 'guard', { 'lean+': -0.2, aFu: 2.8, aFf: 3.1, aBu: -2.4, aBf: -2.0 }], [0.7, 'guard', { aFu: 1.0, aFf: 2.6, aBu: 0.5, aBf: 2.3 }], [1, 'guard']] });

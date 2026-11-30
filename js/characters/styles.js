@@ -59,6 +59,8 @@ export const MOVESETS = {
 export const DEFAULT_CLIPS = {
   tired: 'tired',
   rest: 'rest',
+  rest_hips: 'rest_hips',
+  rest_head: 'rest_head',
   recover: 'recover',
   exhausted: 'exhausted',
   idle: 'idle_neutral',

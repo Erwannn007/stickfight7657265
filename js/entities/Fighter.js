@@ -538,6 +538,14 @@ export class Fighter {
     const calmState = st.plant && this.state !== 'attack';
     const amp = (BR.calmAmp + (BR.maxAmp - BR.calmAmp) * effort) * (calmState ? 1 : this.state === 'move' ? 0.6 : 0.3);
     const b = Math.sin(this.breath);
+    // Petit nuage de souffle à chaque expiration quand on halète.
+    const exhale = this.breathSign > 0 && b <= 0;
+    this.breathSign = b;
+    if (exhale && (this.tired || this.state === 'rest') && this.alive) {
+      const head = this.skeleton.head;
+      const cold = this.world.map.id === 'ice';
+      this.fx.puff(head.x + this.facing * 6, head.y + 2, this.facing, cold ? 0.45 : 0.14);
+    }
     a.lean += b * amp * 0.7 + (this.tired && this.state === 'move' ? 0.15 : 0);
     a.lift = b * amp * 12;
     a.aFu = b * amp * 0.6;
