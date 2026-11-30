@@ -63,6 +63,9 @@ export class Fighter {
     this.lookHead = 0;
     this.calm = true; // aucun danger proche : gestes de repos possibles
     this.fidgetAt = rand(2, 5);
+    this.ledgeCooldown = 0;
+    // Réflexe de roulade à la réception (selon l'habileté de l'IA).
+    this.techChance = character.ai.techSkill * 0.9;
     this.sweatClock = 0;
 
     this.input = {
@@ -316,6 +319,8 @@ export class Fighter {
       this.vy = -kby;
       this.onGround = false;
       this.change('hurtair', { force });
+    } else if (kbx > F.slideKnock) {
+      this.change('slide');
     } else {
       this.change('hurt', { time: move.hitstun, height: move.height, back: !facingAttacker, force });
     }
@@ -451,13 +456,15 @@ export class Fighter {
     this.clock += dt;
     this.#updateEnergy(dt);
 
-    if (this.state === 'grabbed') {
-      STATES.grabbed.update(this, dt);
-    } else if (this.state !== 'held') {
+    this.ledgeCooldown -= dt;
+    if (STATES[this.state].noPhysics) {
+      STATES[this.state].update(this, dt);
+    } else {
       STATES[this.state].update(this, dt);
       this.#physics(dt, terrain, bounds);
       // Sorti d'un rebord en marchant : on tombe.
       if (!this.onGround && STATES[this.state].groundOnly) this.change('air');
+      this.#tryLedge(terrain, bounds);
     }
 
     // Demi-tour : la pose est mise en miroir puis l'inertie fait tourner le corps.
@@ -473,7 +480,8 @@ export class Fighter {
     this.#updateAccelLean(dt, !!st.leanWithSpeed);
     this.#updateLife(dt, st);
     const pose = this.anim.update(dt, this.phase, this.additive);
-    const floorY = this.onGround ? this.y : (terrain.floorBelow(this.x, this.y - 30)?.y ?? Infinity);
+    const hanging = this.state === 'ledge' || this.state === 'ledgeclimb';
+    const floorY = this.onGround ? this.y : hanging ? Infinity : (terrain.floorBelow(this.x, this.y - 30)?.y ?? Infinity);
     this.skeleton = computeSkeleton(this, pose, this.facing, body, this.spin, floorY, this.weapon);
     this.handIK.apply(this.skeleton, dt, this.weapon, !!st.twoHands, body);
     // La jambe qui donne un coup de pied ou de genou reste libre.
@@ -493,7 +501,7 @@ export class Fighter {
       if (t >= 1 || this.onGround) { this.flipT = 0; this.spin = 0; }
       return;
     }
-    if (!['launched', 'knockdown', 'getup', 'grabbed', 'held'].includes(this.state) && this.spin) {
+    if (!['launched', 'knockdown', 'getup', 'grabbed', 'held', 'techroll'].includes(this.state) && this.spin) {
       this.spin *= Math.exp(-18 * dt);
       if (Math.abs(this.spin) < 0.01) this.spin = 0;
     }
@@ -601,13 +609,37 @@ export class Fighter {
 
     if (terrain.walls && (this.x < bounds.minX || this.x > bounds.maxX)) {
       this.x = this.x < bounds.minX ? bounds.minX : bounds.maxX;
-      if (this.state === 'launched' && Math.abs(this.vx) > F.wallBounceSpeed) {
+      const side = this.x <= bounds.minX ? -1 : 1;
+      if (this.state === 'launched' && Math.abs(this.vx) > F.wallSplatSpeed) {
+        this.change('wallsplat', { side });
+      } else if (this.state === 'launched' && Math.abs(this.vx) > F.wallBounceSpeed) {
         this.vx *= -0.5;
         this.spinRate *= -0.8;
         this.fx.ring(this.x, this.y - 30, '#ffffff', 22);
         this.fx.addShake(4);
       } else {
         this.vx = 0;
+      }
+    }
+  }
+
+  /** En tombant près du bord d'un sol plein : on s'y agrippe. */
+  #tryLedge(terrain, bounds) {
+    if (this.onGround || this.vy <= 0 || this.ledgeCooldown > 0) return;
+    const st = this.state;
+    if (st !== 'air' && st !== 'hurtair' && !(st === 'launched' && this.stateTime > F.recoverTime)) return;
+    const handY = this.y - 74;
+    for (const floor of terrain.solids) {
+      if (floor.hazard || handY < floor.y - 8 || handY > floor.y + 10) continue;
+      for (const side of [-1, 1]) {
+        const edge = side < 0 ? floor.x1 : floor.x2;
+        // Pas un vrai rebord s'il est prolongé par un autre sol ou collé à un mur.
+        if (terrain.floorAt(edge + side * 4, floor.y, 4)) continue;
+        if (terrain.walls && (edge < bounds.minX + 8 || edge > bounds.maxX - 8)) continue;
+        const outside = (this.x - edge) * side;
+        if (outside < -3 || outside > 16) continue;
+        this.change('ledge', { floor, side });
+        return;
       }
     }
   }

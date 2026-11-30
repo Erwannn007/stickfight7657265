@@ -133,6 +133,69 @@ export default {
     lFt: 0.6, lFs: 0.3, lBt: -0.3, lBs: -0.6,
   },
 
+  // ---- Repoussé au sol : on freine en raclant le sol de la main --------------
+  slide_brace: {
+    lean: 0.55, head: -0.15,
+    aFu: 1.3, aFf: 1.9, aBu: -0.15, aBf: -0.05,
+    lFt: 1.25, lFs: 0.9, lBt: 0.6, lBs: -1.4,
+  },
+  slide_scrape: {
+    lean: 0.6, head: -0.1, lift: -0.6,
+    aFu: 1.45, aFf: 2.05, aBu: -0.1, aBf: 0.02,
+    lFt: 1.28, lFs: 0.95, lBt: 0.62, lBs: -1.42,
+  },
+
+  // ---- Écrasé contre un mur ---------------------------------------------------
+  wall_splat: {
+    anchor: 1, lean: -0.12, head: -0.35,
+    aFu: 2.3, aFf: 2.7, aBu: -2.3, aBf: -2.7,
+    lFt: 0.45, lFs: 0.3, lBt: -0.45, lBs: -0.3,
+  },
+  wall_slump: {
+    anchor: 1, lean: 0.25, head: 0.4,
+    aFu: 1.0, aFf: 0.6, aBu: -1.0, aBf: -0.6,
+    lFt: 0.6, lFs: 0.2, lBt: -0.2, lBs: -0.6,
+  },
+
+  // ---- Roulade de réception -----------------------------------------------------
+  roll_ball: {
+    lean: 0.6, head: 0.45,
+    aFu: 1.2, aFf: 2.6, aBu: 1.0, aBf: 2.4,
+    lFt: 1.9, lFs: 0.4, lBt: 1.6, lBs: 0.1,
+  },
+
+  // ---- Rebords ---------------------------------------------------------------------
+  ledge_hang_a: {
+    lean: 0.08, head: -0.2,
+    aFu: 3.05, aFf: 3.1, aBu: 2.9, aBf: 3.0,
+    lFt: 0.15, lFs: 0.05, lBt: -0.1, lBs: -0.25,
+  },
+  ledge_hang_b: {
+    lean: 0.12, head: -0.25,
+    aFu: 3.0, aFf: 3.1, aBu: 2.85, aBf: 3.0,
+    lFt: -0.1, lFs: -0.25, lBt: 0.15, lBs: 0.05,
+  },
+  ledge_pull: {
+    lean: 0.35, head: -0.3,
+    aFu: 2.0, aFf: 3.1, aBu: 1.9, aBf: 3.0,
+    lFt: 1.25, lFs: 0.2, lBt: 0.25, lBs: -0.5,
+  },
+  ledge_kneel: {
+    lean: 0.55, head: -0.2,
+    aFu: 1.0, aFf: 0.4, aBu: 0.8, aBf: 0.3,
+    lFt: 1.4, lFs: -0.1, lBt: 0.3, lBs: -1.4,
+  },
+  teeter_a: {
+    lean: 0.38, head: 0.3,
+    aFu: 2.6, aFf: 3.0, aBu: -2.1, aBf: -1.5,
+    lFt: 0.18, lFs: 0.1, lBt: -0.32, lBs: -0.45,
+  },
+  teeter_b: {
+    lean: 0.22, head: 0.15,
+    aFu: -1.1, aFf: -0.5, aBu: 2.3, aBf: 2.7,
+    lFt: 0.22, lFs: 0.12, lBt: -0.3, lBs: -0.4,
+  },
+
   // ---- Fatigue et récupération ---------------------------------------------
   tired_hunch: {
     lean: 0.4, head: 0.28, lift: -1.5,

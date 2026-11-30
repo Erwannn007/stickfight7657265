@@ -12,6 +12,7 @@
  *   throwDamage               dégâts quand elle est lancée
  *   colors { blade, handle, accent }, trail (couleur de la traînée)
  *   guard                     pose partielle (bras + wpn) appliquée à la garde du porteur
+ *   follow                    inertie propre : { clé: [fréquence, amortissement] } (arme lourde = lente)
  *   moves  [{ id, ...coup }]  coups au sol (striker 'wTip' par défaut)
  *   air    { id, ...coup }    coup aérien
  *   combos [[id, id, …]]
@@ -60,7 +61,8 @@ export function armedCharacter(character, weapon) {
       ...character,
       id: key,
       guardOverlay: weapon.guard,
-      clips: { ...character.clips, idle: 'idle_armed' },
+      follow: weapon.follow ?? null,
+      clips: { ...character.clips, idle: 'idle_armed', run: 'run_armed' },
       fidgets: ['fidget_flourish', 'fidget_neck'],
     });
     armedCache.set(key, c);

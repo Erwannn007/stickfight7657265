@@ -47,6 +47,7 @@ registerCycle('walk_low');
 registerCycle('run_sprint');
 registerCycle('run_ninja');
 registerCycle('run_jog');
+registerCycle('run_armed');
 
 registerClip({ id: 'skid', duration: 0.4, blend: 0.05, keys: [[0, 'skid_brake'], [0.3, 'skid_slide'], [0.85, 'skid_slide'], [1, 'skid_recover']] });
 registerClip({ id: 'dash_back', duration: 0.3, blend: 0.04, keys: [[0, 'dash_push'], [0.35, 'dash_hop'], [0.8, 'dash_settle'], [1, 'guard']] });
@@ -85,6 +86,14 @@ registerClip({ id: 'grabbed', duration: 0.36, loop: true, interp: 'catmull', ble
 registerClip({ id: 'grab_break', duration: 0.35, blend: 0.03, keys: [[0, 'grab_break_push'], [0.5, 'grab_break_push'], [1, 'guard']] });
 registerClip({ id: 'pickup', duration: 0.26, blend: 0.05, keys: [[0, 'guard'], [0.45, { lean: 0.85, head: -0.3, aFu: 0.35, aFf: 0.2, aBu: 0.1, aBf: 0.4, lFt: 1.1, lFs: -0.3, lBt: 0.4, lBs: -1.1 }], [1, 'guard']] });
 registerClip({ id: 'weapon_throw', duration: 0.4, blend: 0.04, keys: [[0, 'guard'], [0.35, { lean: -0.3, aFu: 2.8, aFf: 3.4, aBu: 1.2, aBf: 1.6 }], [0.5, { lean: 0.5, x: 4, aFu: 1.5, aFf: 1.3, aBu: -0.6, aBf: -0.2, lFt: 0.7, lBt: -0.6, lBs: -0.6 }, null, 'in'], [1, 'guard', null, 'out']] });
+// ---- Réactions spectaculaires ------------------------------------------------------
+registerClip({ id: 'slide', duration: 0.24, loop: true, interp: 'catmull', blend: 0.06, keys: [[0, 'slide_brace'], [0.5, 'slide_scrape']] });
+registerClip({ id: 'wall_splat', duration: 0.6, blend: 0.02, keys: [[0, 'wall_splat'], [0.5, 'wall_splat', { 'lean+': 0.05 }], [1, 'wall_slump']] });
+registerClip({ id: 'tech_roll', duration: 0.45, blend: 0.05, keys: [[0, 'roll_ball'], [0.75, 'roll_ball'], [1, 'land_absorb']] });
+registerClip({ id: 'ledge_hang', duration: 0.9, loop: true, interp: 'catmull', blend: 0.06, keys: [[0, 'ledge_hang_a'], [0.5, 'ledge_hang_b']] });
+registerClip({ id: 'ledge_climb', duration: 1, blend: 0.05, keys: [[0, 'ledge_hang_a'], [0.4, 'ledge_pull'], [0.72, 'ledge_kneel'], [1, 'guard']] });
+registerClip({ id: 'teeter', duration: 0.55, loop: true, interp: 'catmull', blend: 0.15, keys: [[0, 'teeter_a'], [0.5, 'teeter_b']] });
+
 // ---- Fatigue, repos, gestes au repos -----------------------------------------------
 registerClip({ id: 'tired', duration: 0.9, loop: true, interp: 'catmull', blend: 0.3, keys: [[0, 'tired_hunch'], [0.5, 'tired_heave']] });
 registerClip({ id: 'rest', duration: 1.7, loop: true, interp: 'catmull', blend: 0.35, keys: [[0, 'rest_knees_in'], [0.5, 'rest_knees_out']] });

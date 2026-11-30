@@ -231,8 +231,9 @@ export class Animator {
       this.follow = {};
       for (const k of POSE_KEYS) this.follow[k] = { x: this.target[k], v: 0 };
     }
+    const custom = this.character.follow;
     for (const k of POSE_KEYS) {
-      const params = FOLLOW[k];
+      const params = custom?.[k] ?? FOLLOW[k];
       const s = this.follow[k];
       if (!params || dt === 0) {
         s.x = this.target[k];

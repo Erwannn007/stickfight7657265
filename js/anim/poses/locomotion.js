@@ -9,7 +9,7 @@
 export const CYCLE_FRAMES = 8;
 
 /** Génère les poses `${prefix}_0..7` d'un cycle. */
-export function makeCycle(prefix, { legs, arms, body = {}, lift = [], lean = [] }) {
+export function makeCycle(prefix, { legs, arms, armsF, armsB, body = {}, lift = [], lean = [] }) {
   const n = legs.length;
   const half = n / 2;
   const poses = {};
@@ -23,6 +23,9 @@ export function makeCycle(prefix, { legs, arms, body = {}, lift = [], lean = [] 
     };
     if (lean.length) p.lean = lean[k];
     if (arms) Object.assign(p, { aFu: arms[k][0], aFf: arms[k][1], aBu: arms[b][0], aBf: arms[b][1] });
+    // Bras indépendants (ex. un bras tient une arme, l'autre pompe).
+    if (armsF) Object.assign(p, { aFu: armsF[k][0], aFf: armsF[k][1] });
+    if (armsB) Object.assign(p, { aBu: armsB[k][0], aBf: armsB[k][1] });
     poses[`${prefix}_${k}`] = p;
   }
   return poses;
@@ -56,6 +59,19 @@ export default {
     arms: [
       [-0.75, 0.55], [-0.45, 0.95], [0.1, 1.6], [0.65, 2.2],
       [0.95, 2.45], [0.65, 2.2], [0.1, 1.6], [-0.45, 0.95],
+    ],
+  }),
+
+  // Course armée : l'arme reste tenue devant, le bras libre pompe.
+  ...makeCycle('run_armed', {
+    legs: RUN_LEGS,
+    lift: RUN_LIFT,
+    body: { head: -0.2 },
+    lean: [0.36, 0.4, 0.38, 0.34, 0.36, 0.4, 0.38, 0.34],
+    armsF: [[0.35, 1.5], [0.38, 1.55], [0.42, 1.62], [0.38, 1.55], [0.35, 1.5], [0.38, 1.55], [0.42, 1.62], [0.38, 1.55]],
+    armsB: [
+      [0.95, 2.45], [0.65, 2.2], [0.1, 1.6], [-0.45, 0.95],
+      [-0.75, 0.55], [-0.45, 0.95], [0.1, 1.6], [0.65, 2.2],
     ],
   }),
 

@@ -54,6 +54,8 @@ export const CONFIG = Object.freeze({
     dashSpeed: 430,
     dashHop: 170,
     wallBounceSpeed: 380,
+    wallSplatSpeed: 470, // au-delà, on s'écrase contre le mur
+    slideKnock: 250, // recul au sol au-delà duquel on glisse en freinant
     torsoThickness: 4,
     separation: 22,
   },

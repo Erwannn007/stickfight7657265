@@ -189,6 +189,8 @@ const SHAPES = {
 
   // ---- Hache barbue : hampe en bois, tête rivetée, pointe arrière -----------------------
   axe(ctx, len, w) {
+    // Dessinée côté y < 0 puis retournée : le tranchant fait face à la cible.
+    ctx.scale(1, -1);
     woodShaft(ctx, 0, len, 1.35);
     wrappedGrip(ctx, 0.3, 8, 1.5, '#2c1d12', 'rgba(150,100,60,0.7)');
     // Pointe arrière

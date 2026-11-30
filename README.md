@@ -90,9 +90,18 @@ Une carte = un fichier dans `js/maps/` (`defineMap`) : sols (en fractions de lar
 
 ## Armes
 
-Épée, hache, lance, marteau, katana : chacune a ses coups animés (l'angle du poignet `wpn` fait partie de la pose), sa traînée de lame, sa portée, son poids (recul infligé) et sa durabilité (elle se brise). On peut la ramasser, la lâcher en étant projeté, la lancer. Deux lames actives qui se croisent s'entrechoquent ; le marteau crée une onde de choc au sol.
+Épée, hache, lance, marteau, katana, maniées **à une main** : la main libre sert de contrepoids (tendue vers la cible à l'armé, rejetée en arrière à la frappe). Chaque coup enchaîne armé → frappe → accompagnement → retour, et chaque arme a sa propre inertie (`follow` : une arme lourde traîne et fouette). Chacune a ses coups animés (l'angle du poignet `wpn` fait partie de la pose), sa traînée de lame, sa portée, son poids (recul infligé) et sa durabilité (elle se brise). On peut la ramasser, la lâcher en étant projeté, la lancer. Deux lames actives qui se croisent s'entrechoquent ; le marteau crée une onde de choc au sol.
 
 Une arme = un `defineWeapon({...})` dans `js/items/weapons.js` : forme dessinée, couleurs, garde, coups, combos.
+
+## Réactions
+
+- **Repoussé au loin** : il glisse au sol, accroupi, une main qui racle le sol pour freiner (étincelles, poussière).
+- **Projeté contre un mur** : il s'y écrase bras en croix, puis glisse et tombe.
+- **Roulade de réception** : au lieu de s'étaler, il roule et se relève (réflexe selon `techSkill`).
+- **Rebords** : en tombant près du bord d'un sol plein, il s'agrippe, pend par les mains puis se hisse dessus.
+- **Au bord du vide** : il perd l'équilibre et moulinette des bras.
+- Les corps à terre qui glissent soulèvent de la poussière.
 
 ## Vie, énergie et respiration
 

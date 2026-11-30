@@ -11,13 +11,14 @@
  *  groundOnly         n'existe qu'au sol : si le sol disparaît (rebord), on passe en l'air
  *  edgeStop           s'arrête au bord d'un vide au lieu de glisser dedans
  *  twoHands           une arme à deux mains est tenue des deux mains
+ *  noPhysics          position pilotée par l'état (rebord, mur, saisie…)
  *  leanWithSpeed      le buste se penche avec l'accélération
  *
  * Ajouter un comportement = ajouter un état ici, sans toucher au reste.
  */
 import { CONFIG } from '../config.js';
 import { THROWS } from '../combat/moves/index.js';
-import { wrapAngle, clamp, lerp, rand } from '../core/math.js';
+import { wrapAngle, clamp, lerp, rand, smoothstep } from '../core/math.js';
 
 const F = CONFIG.fighter;
 const EN = CONFIG.energy;
@@ -75,6 +76,12 @@ export const STATES = {
       if (groundActions(f)) return;
       if (Math.abs(f.input.move) > 0.1) return f.change('move');
       if (f.input.rest && f.tired) return f.change('rest');
+
+      // Au bord du vide, face au vide : on perd l'équilibre et on moulinette des bras.
+      if (!f.world.terrain.floorAt(f.x + f.facing * 9, f.y, 3)) {
+        f.anim.play('teeter');
+        return;
+      }
 
       // Geste de repos de temps en temps (rouler les épaules, la nuque…) quand rien ne menace.
       const fidgeting = f.anim.name?.startsWith('fidget');
@@ -341,6 +348,10 @@ export const STATES = {
       }
     },
     land(f, impact) {
+      // Réflexe : roulade de réception, on se relève directement.
+      if (!f.stateData.bounced && impact < 720 && f.energy > f.maxEnergy * 0.2 && Math.random() < f.techChance) {
+        return f.change('techroll');
+      }
       // Premier contact violent : rebond.
       if (impact > 420 && !f.stateData.bounced) {
         f.stateData.bounced = true;
@@ -372,6 +383,10 @@ export const STATES = {
     update(f, dt) {
       f.spin *= Math.exp(-14 * dt);
       f.friction(dt, 6);
+      // Le corps qui glisse au sol soulève de la poussière.
+      if (Math.abs(f.vx) > 70 && Math.floor(f.stateTime * 25) !== Math.floor((f.stateTime - dt) * 25)) {
+        f.fx.dust(f.skeleton.hip.x, f.y, 2, -Math.sign(f.vx), 0.9);
+      }
       if (f.stateTime >= F.knockdownTime) f.change('getup');
     },
   },
@@ -443,6 +458,7 @@ export const STATES = {
   },
 
   grabbed: {
+    noPhysics: true,
     enter(f) {
       f.anim.play('grabbed', { blend: 0.04 });
       f.anim.impulse('head', -8);
@@ -500,6 +516,123 @@ export const STATES = {
     },
   },
 
+  // ---- Réactions spectaculaires --------------------------------------------
+  // Repoussé au loin : accroupi, une main racle le sol pour freiner.
+  slide: {
+    groundOnly: true,
+    enter(f) {
+      f.anim.play('slide', { blend: 0.05 });
+      f.anim.impulse('head', -6);
+    },
+    update(f, dt) {
+      f.friction(dt, 3.4);
+      if (Math.floor(f.stateTime * 28) !== Math.floor((f.stateTime - dt) * 28)) {
+        const back = -Math.sign(f.vx) || -f.facing;
+        const hand = f.skeleton.handB;
+        f.fx.dust(f.x, f.y, 2, back, 0.9);
+        f.fx.sparks(hand.x, Math.min(hand.y, f.y - 1), '#ffd9a0', 1, 140, back);
+      }
+      if (Math.abs(f.vx) < 35 || f.stateTime > 1.1) f.change('idle');
+    },
+  },
+
+  // Projeté contre un mur : on s'y écrase, puis on glisse et on tombe.
+  wallsplat: {
+    noPhysics: true,
+    enter(f, { side }) {
+      f.vx = f.vy = 0;
+      f.spinRate = 0;
+      f.anim.play('wall_splat', { restart: true });
+      f.flash = 0.1;
+      f.fx.debris(f.x + side * 4, f.y - 40, 10, '#8a8070', 220);
+      f.fx.ring(f.x + side * 6, f.y - 40, '#ffffff', 26);
+      f.fx.addShake(7);
+    },
+    update(f) {
+      f.spin *= 0.8;
+      if (f.stateTime < 0.35) return;
+      f.vx = -f.stateData.side * 50;
+      f.vy = 60;
+      f.onGround = false;
+      f.change('hurtair', { force: 0.5 });
+    },
+  },
+
+  // Roulade de réception : invulnérable, on roule dans le sens de la glissade.
+  techroll: {
+    invuln: true,
+    groundOnly: true,
+    enter(f) {
+      f.anim.play('tech_roll', { restart: true });
+      f.spinRate = 0;
+      f.thrower = null;
+      f.stateData.dir = Math.sign(f.vx) || -f.facing;
+      f.stateData.from = wrapAngle(f.spin);
+      f.vx = f.stateData.dir * 190;
+      f.fx.dust(f.x, f.y, 6, 0, 1);
+    },
+    update(f, dt) {
+      const d = f.stateData;
+      const t = Math.min(1, f.stateTime / 0.42);
+      // Roulade avant si on glisse vers l'avant, arrière sinon (rotation dans le repère du combattant).
+      const turn = d.dir === f.facing ? 1 : -1;
+      f.spin = d.from * (1 - t) + turn * Math.PI * 2 * (1 - (1 - t) ** 2);
+      f.friction(dt, 3);
+      if (t >= 1) {
+        f.spin = 0;
+        f.change('land');
+      }
+    },
+  },
+
+  // Rattrapé au rebord : on pend par les mains…
+  ledge: {
+    noPhysics: true,
+    enter(f, { floor, side }) {
+      const edge = side < 0 ? floor.x1 : floor.x2;
+      f.x = edge + side * 7;
+      f.y = floor.y + 76;
+      f.vx = f.vy = 0;
+      f.spin = f.spinRate = 0;
+      f.facing = -side;
+      f.airJumps = f.world.map.physics.airJumps;
+      f.anim.play('ledge_hang', { blend: 0.05 });
+      f.fx.dust(edge, floor.y, 3, 0, 0.6);
+    },
+    update(f) {
+      if (f.stateTime > 0.4 || (f.input.jump && f.stateTime > 0.12)) {
+        f.input.jump = false;
+        f.change('ledgeclimb', f.stateData);
+      }
+    },
+    exit(f, next) { if (next !== 'ledgeclimb') f.ledgeCooldown = 0.6; },
+  },
+
+  // …puis on se hisse dessus.
+  ledgeclimb: {
+    noPhysics: true,
+    invuln: true,
+    enter(f, d) {
+      d.y0 = f.y;
+      d.x0 = f.x;
+      f.anim.play('ledge_climb', { restart: true, duration: 0.55 });
+    },
+    update(f) {
+      const d = f.stateData;
+      const t = Math.min(1, f.stateTime / 0.55);
+      const edge = d.side < 0 ? d.floor.x1 : d.floor.x2;
+      f.y = d.y0 + (d.floor.y - d.y0) * smoothstep(Math.min(1, t / 0.7));
+      f.x = d.x0 + (edge - d.side * 12 - d.x0) * smoothstep(Math.max(0, (t - 0.5) / 0.5));
+      if (t >= 1) {
+        f.y = d.floor.y;
+        f.vy = 0;
+        f.onGround = true;
+        f.floor = d.floor;
+        f.change('idle');
+      }
+    },
+  },
+
   // ---- Fatigue -------------------------------------------------------------
   // Mains sur les genoux, grandes respirations : récupère beaucoup plus vite.
   rest: {
@@ -548,6 +681,7 @@ export const STATES = {
   // ---- Contrôlé de l'extérieur --------------------------------------------
   held: {
     invuln: true,
+    noPhysics: true,
     enter(f) { f.anim.play('held'); },
     update() {},
   },
