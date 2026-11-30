@@ -130,13 +130,21 @@ Couche « vivante » sur toutes les animations : **respiration** (plus rapide et
 - *déplacement* : jeu de distance juste hors de portée adverse, regroupement quand on est encerclé, sortie de coin en sautant par-dessus ;
 - *étages* : rejoint une cible plus haute (se place sous la plateforme ou contre le bloc, saute, double saut si besoin) ou plus basse (se laisse tomber au-dessus d'un sol sûr, descend du rebord) ; les coups et menaces d'un autre étage sont ignorés ;
 - *navigation* : ne marche jamais dans le vide ou la lave, saute par-dessus si la cible est de l'autre côté (après avoir prédit l'atterrissage), monte et descend des plateformes, revient sur l'arène en double saut ;
-- *armes* : va ramasser une arme proche quand personne ne la menace, la lance sur une cible lointaine, projette vers le vide sur une carte sans murs.
+- *armes* : va chercher la meilleure arme à portée (allonge et puissance) — plus loin quand il est blessé ou que l'adversaire est armé, mais jamais en plein échange ; renonce si un ennemi désarmé est nettement plus près ; lance son arme sur une cible lointaine ou avant qu'elle ne casse ;
+- *instinct* : plus de parades et d'esquives quand il est blessé, sans pitié face à un adversaire à bout, tout pour le tout quand il est acculé ; blessé sur une carte sans murs, il s'éloigne du bord ;
+- *réflexes* : pare ou saute les armes lancées ; quand l'adversaire va frapper, privilégie les coups rapides pour gagner l'échange ; saute cueillir un adversaire qu'il vient de projeter.
 
 **D'équipe** (`TeamTactics`), toutes les 0,3 s :
 - *mode* selon le rapport de forces : `press` (supériorité), `balanced`, `defend` (infériorité : regroupement, les blessés reculent) ;
 - *cibles* : concentration sur les ennemis affaiblis, isolés ou à terre, avec un nombre limité d'attaquants par cible ;
 - *sandwich* : le 2e attaquant d'une cible passe de l'autre côté (on ne peut pas bloquer des deux côtés) ;
-- *secours* : un allié saisi ? Le plus proche va frapper celui qui le tient.
+- *secours* : un allié saisi ? Le plus proche va frapper celui qui le tient ;
+- *protection* : un allié très blessé pris à partie ? Un allié en forme, libre et proche, intercepte l'agresseur ;
+- *armes* : une arme au sol est confiée à un seul allié désarmé (le plus blessé ou le plus proche), qui s'y tient jusqu'à l'avoir ramassée ;
+- *mémoire* : les ennemis qui viennent de frapper un allié, et ceux qui sont armés, sont prioritaires ;
+- *sans murs* : le premier attaquant se place côté centre pour pousser la cible vers le vide.
+
+L'IA est évaluée par des duels automatiques contre sa version précédente (camps inversés à chaque manche) : une amélioration n'est gardée que si elle ne fait pas perdre de combats.
 
 | Paramètre `ai` | Effet |
 |---|---|

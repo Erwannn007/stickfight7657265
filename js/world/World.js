@@ -246,6 +246,7 @@ export class World {
     const fx = this.effects;
     const dir = attacker.facing;
     for (const brain of this.brains.values()) brain.observe({ attacker, target, result });
+    for (const tactics of this.tactics.values()) tactics.observe?.({ attacker, target, result });
     if (result === 'grab') {
       fx.ring(x, y, '#ffffff', 14);
       fx.addShake(2);

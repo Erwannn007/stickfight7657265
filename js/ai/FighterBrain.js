@@ -11,7 +11,11 @@
  *  3. DÉPLACEMENT : intentions engagées (approche, jeu de distance, recul,
  *     regroupement), contournement par saut pour prendre en sandwich,
  *     sortie de coin, navigation (vides, lave, plateformes, retour sur l'arène).
- *  + ARMES : va ramasser une arme proche, la lance quand la cible est loin.
+ *  + ARMES : va chercher la meilleure arme (en priorité quand on est blessé ou
+ *    que l'adversaire est armé), la lance avant qu'elle ne casse.
+ *  + INSTINCT : prudent quand on est blessé (plus de parades, distance, loin
+ *    des bords), sans pitié quand l'adversaire est à bout, tout pour le tout
+ *    quand on est acculé ; poursuit en l'air un adversaire projeté.
  *
  * Les ordres d'équipe (cible, côté, mode, rôle) viennent de TeamTactics.
  * L'IA mémorise les habitudes de chaque adversaire (bloque-t-il souvent ?).
@@ -27,7 +31,11 @@ const startup = (m) => m.active[0] * m.duration;
 const inRange = (m, dist) => dist >= m.range[0] && dist <= m.range[1];
 
 /** États dans lesquels un adversaire ne peut pas se défendre tout de suite. */
-const OPEN_STATES = new Set(['land', 'guardbreak', 'hurt', 'jumpsquat', 'grabbreak', 'skid', 'dash']);
+const OPEN_STATES = new Set(['land', 'guardbreak', 'hurt', 'jumpsquat', 'grabbreak', 'skid', 'dash', 'slide', 'exhausted', 'rest']);
+
+/** Intérêt d'une arme : allonge et puissance. */
+const WEAPON_VALUE = { spear: 1.25, hammer: 1.15, axe: 1.05, katana: 1.0, sword: 0.95 };
+const hpOf = (f) => f.health / f.maxHealth;
 
 export class FighterBrain {
   constructor(fighter) {
@@ -43,6 +51,7 @@ export class FighterBrain {
     this.blockDir = 0;
     this.plan = null;
     this.techAt = null;
+    this.cornered = false;
     this.climbing = false;
     this.climbDir = 0;
     this.orders = null; // { target, side, mode, role } fournis par l'équipe
@@ -65,6 +74,25 @@ export class FighterBrain {
     else if (result === 'hit' || result === 'grab') m.hits++;
     // Oubli progressif : l'IA s'adapte au comportement récent.
     if (m.blocks + m.hits > 12) { m.blocks *= 0.7; m.hits *= 0.7; }
+  }
+
+  /** Distance au bord du sol sur lequel on se tient (Infinity s'il y a des murs). */
+  #edgeDistance(world) {
+    const fl = this.f.floor;
+    if (world.terrain.walls || !fl) return Infinity;
+    return Math.min(this.f.x - fl.x1, fl.x2 - this.f.x);
+  }
+
+  /** Humeur de combat : impitoyable face à un adversaire à bout, tout pour le tout acculé. */
+  #mood(target) {
+    const hp = hpOf(this.f);
+    const thp = hpOf(target);
+    let mood = 1;
+    if (thp < 0.25 && hp > thp) mood *= 1.45;
+    if (this.orders?.role === 'peel') mood *= 1.3;
+    // Acculé et à bout : tout pour le tout.
+    if (hp < 0.2 && this.cornered) mood *= 1.6;
+    return mood;
   }
 
   #blockRate(target) {
@@ -211,6 +239,8 @@ export class FighterBrain {
     const { f, ai } = this;
     const i = f.input;
 
+    this.#dodgeProjectiles(f.world);
+
     for (const e of enemies) {
       const t = this.#threat(e);
       if (!t || this.seen.has(e.attack)) continue;
@@ -246,6 +276,24 @@ export class FighterBrain {
     return false;
   }
 
+  /** Une arme lancée fonce sur nous : on la pare si on lui fait face, sinon on saute. */
+  #dodgeProjectiles(world) {
+    const { f, ai } = this;
+    for (const it of world.items) {
+      if (!it.dangerous || it.thrower?.team === f.team || this.seen.has(it)) continue;
+      const dx = f.x - it.x;
+      const closing = Math.sign(dx) === Math.sign(it.vx);
+      const eta = Math.abs(dx) / (Math.abs(it.vx) || 1);
+      if (!closing || eta > 0.35 || Math.abs(it.y - (f.y - 30)) > 50) continue;
+      this.seen.add(it);
+      const r = Math.random();
+      if (r > ai.blockSkill + ai.dodgeSkill + 0.2) continue;
+      const from = Math.sign(it.x - f.x) || f.facing;
+      if (from === f.facing && f.actionable) { this.blockTimer = rand(0.3, 0.45); this.blockDir = from; }
+      else if (f.onGround) { f.input.jump = true; f.input.move = 0; }
+    }
+  }
+
   #chooseDefense({ e, move, timeToHit }, delay) {
     const { f, ai } = this;
     const dist = Math.abs(e.x - f.x);
@@ -256,13 +304,16 @@ export class FighterBrain {
       .sort((a, b) => startup(a) - startup(b))[0];
 
     const r = Math.random();
+    const careful = hpOf(f) < 0.35 ? 0.2 : 0;
+    const blockSkill = ai.blockSkill + careful;
+    const dodgeSkill = ai.dodgeSkill + careful * 0.5;
     if (counter && r < ai.counterSkill) return { attack: counter.id };
     if (move.grab) {
-      if (r < ai.dodgeSkill + ai.blockSkill * 0.5) return Math.random() < 0.5 ? { dash: 1 } : { jump: 1 };
+      if (r < dodgeSkill + blockSkill * 0.5) return Math.random() < 0.5 ? { dash: 1 } : { jump: 1 };
       return null;
     }
-    if (r < ai.blockSkill) return { block: 1 };
-    if (r < ai.blockSkill + ai.dodgeSkill) return Math.random() < 0.6 ? { dash: 1 } : { jump: 1 };
+    if (r < blockSkill) return { block: 1 };
+    if (r < blockSkill + dodgeSkill) return Math.random() < 0.6 ? { dash: 1 } : { jump: 1 };
     return null;
   }
 
@@ -324,6 +375,8 @@ export class FighterBrain {
     if (target.invuln || target.state === 'grabbed') return this.#move(world, enemies, target, dist, dir, mode, role);
 
     if (this.#weapons(world, enemies, target, dist, dir)) return;
+    if (this.#juggle(target, dist, dir)) return;
+    if (this.#avoidEdge(world, target, dist, dir)) return;
 
     const choice = f.cooldown <= 0 && this.#chooseAction(target, dist, mode, role);
     if (choice) {
@@ -346,27 +399,46 @@ export class FighterBrain {
     this.#move(world, enemies, target, dist, dir, mode, role);
   }
 
-  /** Ramasser une arme proche (si personne ne menace), lancer la sienne sur une cible lointaine. */
+  /**
+   * Armes : lancer la sienne avant qu'elle ne casse (ou sur une cible lointaine) ;
+   * sans arme, aller chercher la meilleure à portée — plus loin et plus
+   * résolument quand on est blessé, que l'adversaire est armé, ou que
+   * l'équipe nous a désigné pour la récupérer.
+   */
   #weapons(world, enemies, target, dist, dir) {
     const { f, ai } = this;
     const i = f.input;
     if (f.weapon) {
       const sameLevel = Math.abs(target.y - f.y) < 30;
-      if (dist > 90 && dist < 260 && sameLevel && Math.random() < ai.throwSkill) {
+      const worn = f.weaponUses <= 2;
+      const chance = worn ? 0.5 : ai.throwSkill;
+      if (dist > 70 && dist < 260 && sameLevel && Math.random() < chance) {
         i.face = dir;
         i.throwWeapon = true;
         return true;
       }
       return false;
     }
+    // Blessé ou face à un adversaire armé, on va chercher une arme plus loin —
+    // mais seulement quand c'est sûr : jamais en plein échange.
+    const ordered = this.orders?.role === 'scavenge' && this.orders.item;
+    const calm = !enemies.some((e) => Math.abs(e.x - f.x) < 110 && Math.abs(e.y - f.y) < 40);
+    const urgent = ordered || (calm && (hpOf(f) < 0.4 || !!target.weapon));
     const threatened = enemies.some((e) => Math.abs(e.x - f.x) < 70 && Math.abs(e.y - f.y) < 40);
-    if (threatened || Math.random() > ai.itemSkill) return false;
+    if (threatened || (!urgent && Math.random() > ai.itemSkill)) return false;
+
+    const radius = urgent ? 360 : 240;
     let best = null;
-    for (const it of world.availableItems()) {
+    const items = ordered && !this.orders.item.removed ? [this.orders.item] : world.availableItems();
+    for (const it of items) {
       const d = Math.abs(it.x - f.x) + Math.abs(it.y - f.y) * 2;
-      if (d < 240 && (!best || d < best.d)) best = { it, d };
+      if (d > radius) continue;
+      // Course à l'arme : inutile si un ennemi désarmé est nettement plus près.
+      const rival = enemies.some((e) => !e.weapon && Math.abs(e.x - it.x) + Math.abs(e.y - it.y) * 2 < d * 0.5);
+      const score = (WEAPON_VALUE[it.weapon.kind] ?? 1) - d / 250 - (rival ? 0.6 : 0);
+      if (!best || score > best.score) best = { it, d, score };
     }
-    if (!best) return false;
+    if (!best || best.score < -0.4) return false;
     const dx = best.it.x - f.x;
     if (Math.abs(dx) < 12 && Math.abs(best.it.y - f.y) < 12) {
       i.move = 0;
@@ -379,6 +451,32 @@ export class FighterBrain {
       if (best.it.y > f.y + 25 && f.floor?.oneWay) i.drop = true;
       this.#navigate(world, { x: best.it.x, y: best.it.y, onGround: true });
     }
+    this.plan = null;
+    return true;
+  }
+
+  /** Adversaire qu'on vient de projeter juste devant : on saute le cueillir. */
+  #juggle(target, dist, dir) {
+    const { f } = this;
+    const justLaunched = (target.state === 'launched' || target.state === 'hurtair') && target.stateTime < 0.25;
+    if (!justLaunched || dist > 70 || target.y > f.y - 20 || f.energy < f.maxEnergy * 0.2) return false;
+    if (!f.moveset.air.length || Math.random() > this.ai.comboSkill * 0.6) return false;
+    Object.assign(f.input, { jump: true, move: dir, run: false });
+    this.plan = null;
+    return true;
+  }
+
+  /**
+   * Carte sans murs : blessé, on ne traîne pas près du bord (on y serait éjecté) ;
+   * on revient vers le centre, sauf si l'adversaire est ouvert juste devant.
+   */
+  #avoidEdge(world, target, dist, dir) {
+    const { f } = this;
+    const edge = this.#edgeDistance(world);
+    this.cornered = edge < 50 || (world.terrain.walls && (f.x - world.bounds.minX < 40 || world.bounds.maxX - f.x < 40));
+    if (edge > 70 || hpOf(f) > 0.5 || (this.#vulnerable(target) && dist < 45)) return false;
+    const center = (f.floor.x1 + f.floor.x2) / 2;
+    Object.assign(f.input, { move: Math.sign(center - f.x), run: false });
     this.plan = null;
     return true;
   }
@@ -426,6 +524,7 @@ export class FighterBrain {
     const blocking = target.state === 'block' || target.state === 'blockstun';
     const airborne = !target.onGround;
     const options = [];
+    const mood = this.#mood(target);
 
     for (const id of ms.ground) {
       const m = MOVES[id];
@@ -435,6 +534,10 @@ export class FighterBrain {
       s *= 0.4 + 0.6 * (f.energy / f.maxEnergy);
       if (target.tired || target.state === 'exhausted') s *= 1.5;
       if (open) s *= 1 + 3 * ai.punishSkill * Math.min(2, 0.12 / startup(m));
+      // Adversaire à portée et prêt à frapper : on gagne l'échange avec un coup rapide.
+      const contested = !open && !blocking && target.actionable && target.cooldown <= 0
+        && dist <= Math.max(...target.moveset.ground.map((id) => MOVES[id].range[1]));
+      if (contested) s *= Math.min(2, 0.11 / startup(m));
       // Coup lent : réservé aux ouvertures, ou pour briser une garde.
       const slow = startup(m) > 0.22;
       if (slow && !open && !blocking) s *= 0.35;
@@ -443,7 +546,7 @@ export class FighterBrain {
       if (mode === 'press') s *= 1.3;
       if (mode === 'defend') s *= open ? 1.2 : 0.6;
       if (role === 'retreat') s *= open ? 0.8 : 0.3;
-      options.push({ id, s });
+      options.push({ id, s: s * mood });
     }
 
     // Enchaînements : préférés quand la cible est ouverte.
@@ -464,7 +567,7 @@ export class FighterBrain {
 
     if (!options.length) return null;
     // Patience : parfois, attendre l'erreur adverse vaut mieux qu'attaquer.
-    const wait = (1 - ai.aggression) * (mode === 'defend' ? 1.6 : 1) * (open ? 0.2 : 1) * (target.state === 'attack' ? 1.5 : 1);
+    const wait = ((1 - ai.aggression) * (mode === 'defend' ? 1.6 : 1) * (open ? 0.2 : 1) * (target.state === 'attack' ? 1.5 : 1)) / mood;
     options.push({ id: null, s: wait });
     const pick = weightedPick(options, (o) => o.s);
     return pick.id ? pick : null;
@@ -628,7 +731,7 @@ export class FighterBrain {
       const range = footsies ? enemyReach + 6 : near;
       let kind;
       // Encerclé ou blessé : on recule vers ses alliés.
-      if (allies.length && (role === 'retreat' || (crowd >= 2 && Math.random() < ai.teamwork))) kind = 'regroup';
+      if (allies.length && (role === 'retreat' || role === 'support' || (crowd >= 2 && Math.random() < ai.teamwork))) kind = 'regroup';
       else if (allies.length && mode === 'defend' && Math.abs(allyX - f.x) > 130) kind = 'regroup';
       else if (dist > range + 10) kind = 'approach';
       else if (dist < range - 10) kind = Math.random() < 0.6 ? 'retreat' : 'hold';
