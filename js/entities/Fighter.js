@@ -60,6 +60,8 @@ export class Fighter {
     this.clock = 0;
     this.breath = rand(0, Math.PI * 2);
     this.lookAt = null; // cible regardée (la tête suit)
+    this.expression = { lean: 0, guard: 0 }; // posture due aux émotions (peur, colère…)
+    this.lastHitBy = null; // dernier combattant qui nous a touchés (pour attribuer un KO)
     this.lookHead = 0;
     this.calm = true; // aucun danger proche : gestes de repos possibles
     this.fidgetAt = rand(2, 5);
@@ -70,7 +72,7 @@ export class Fighter {
 
     this.input = {
       move: 0, run: false, face: 0, jump: false, attack: null, block: false, dash: false,
-      tech: false, throwId: null, drop: false, pickup: false, throwWeapon: false, rest: false,
+      tech: false, throwId: null, drop: false, pickup: false, throwWeapon: false, rest: false, emote: null,
     };
     this.grabber = null;
     this.thrower = null; // lanceur, tant que le corps projeté peut percuter quelqu'un
@@ -290,6 +292,7 @@ export class Fighter {
       return 'block';
     }
 
+    if (attacker.id) this.lastHitBy = attacker;
     const damage = ((move.damage * attacker.stats.power) / this.stats.defense) * rand(0.9, 1.1);
     this.health = Math.max(0, this.health - damage);
     this.flash = 0.1;
@@ -370,6 +373,7 @@ export class Fighter {
   /** Lâché par une projection. */
   thrownBy(thrower, thr) {
     this.grabber = null;
+    this.lastHitBy = thrower;
     const scale = this.#knockScale();
     this.vx = thrower.facing * thr.velocity.x * scale;
     this.vy = -thr.velocity.y * scale;
@@ -546,10 +550,12 @@ export class Fighter {
       const cold = this.world.map.id === 'ice';
       this.fx.puff(head.x + this.facing * 6, head.y + 2, this.facing, cold ? 0.45 : 0.14);
     }
-    a.lean += b * amp * 0.7 + (this.tired && this.state === 'move' ? 0.15 : 0);
+    // Posture émotionnelle, seulement dans les états calmes (pas pendant un coup).
+    const ex = calmState || this.state === 'move' ? this.expression : { lean: 0, guard: 0 };
+    a.lean += b * amp * 0.7 + (this.tired && this.state === 'move' ? 0.15 : 0) + ex.lean;
     a.lift = b * amp * 12;
-    a.aFu = b * amp * 0.6;
-    a.aBu = b * amp * 0.6;
+    a.aFu = b * amp * 0.6 + ex.guard;
+    a.aBu = b * amp * 0.6 + ex.guard;
 
     // Regard : la tête se lève ou se baisse vers la cible.
     let look = 0;

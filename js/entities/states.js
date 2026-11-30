@@ -76,6 +76,11 @@ export const STATES = {
       if (groundActions(f)) return;
       if (Math.abs(f.input.move) > 0.1) return f.change('move');
       if (f.input.rest && f.tired) return f.change('rest');
+      if (f.input.emote) {
+        const clip = f.input.emote;
+        f.input.emote = null;
+        return f.change('emote', { clip });
+      }
 
       // Au bord du vide, face au vide : on perd l'équilibre et on moulinette des bras.
       if (!f.world.terrain.floorAt(f.x + f.facing * 9, f.y, 3)) {
@@ -630,6 +635,26 @@ export const STATES = {
         f.floor = d.floor;
         f.change('idle');
       }
+    },
+  },
+
+  // ---- Émotions --------------------------------------------------------------
+  // Geste expressif (joie, provocation, rage, chagrin) : interrompu à la moindre action.
+  emote: {
+    actionable: true,
+    plant: true,
+    groundOnly: true,
+    edgeStop: true,
+    enter(f, { clip }) {
+      f.anim.play(clip, { restart: true });
+      if (clip === 'rage_roar') f.fx.addShake(2);
+    },
+    update(f, dt) {
+      f.friction(dt, F.groundFriction);
+      f.turnToInput();
+      if (groundActions(f)) return;
+      if (Math.abs(f.input.move) > 0.1) return f.change('move');
+      if (f.anim.finished) f.change('idle');
     },
   },
 

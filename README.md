@@ -134,6 +134,17 @@ Couche « vivante » sur toutes les animations : **respiration** (plus rapide et
 - *instinct* : plus de parades et d'esquives quand il est blessé, sans pitié face à un adversaire à bout, tout pour le tout quand il est acculé ; blessé sur une carte sans murs, il s'éloigne du bord ;
 - *réflexes* : pare ou saute les armes lancées ; quand l'adversaire va frapper, privilégie les coups rapides pour gagner l'échange ; saute cueillir un adversaire qu'il vient de projeter.
 
+**Lecture de l'adversaire** (`OpponentModel`) : chacun observe ses adversaires (frappent-ils dès qu'on entre dans leur portée ? ratent-ils ? sautent-ils ? contrent-ils les sauts ?) et oublie progressivement (~20 s) pour s'adapter au comportement récent.
+
+**Jeu de distance** : selon cette lecture, il s'engage dans une tactique — *pression*, *carapace* (garde prête, contre dès que l'adversaire récupère), *jeu de pieds* juste hors de portée, *appât* (entrer-sortir pour provoquer un coup raté, seulement contre un adversaire très agressif), *assaut sauté* (seulement contre qui ne contre jamais les sauts) — et fonce punir tout coup raté. Il varie ses coups pour ne pas être prévisible. Les pondérations ont été calibrées par des duels (la carapace et la pression gagnent ; l'assaut sauté perd lourdement).
+
+**Vie intérieure** (`Mind`) :
+- *tempérament* propre à chacun (deux clones diffèrent) : courage, sang-chaud, frime, calme ;
+- *émotions* qui évoluent : confiance, peur, colère — elles se voient (recul et garde haute quand il a peur, penché en avant en colère, garde basse et désinvolte quand il est sûr de lui) et colorent ses choix (la colère pousse à presser, la peur à se couvrir) sans toucher à ses réflexes ;
+- *rancune* : il s'en prend à celui qui a abattu un allié (sans lâcher un adversaire déjà au contact) ;
+- *gestes*, seulement à l'abri : poing levé ou doigt pointé après un KO, rugissement de rage ou tête basse quand un allié tombe, « viens ! » quand il domine ;
+- *attention* : coup d'œil par-dessus l'épaule quand un ennemi arrive dans son dos, sursaut quand un coup le frôle, la tête suit ce qui compte.
+
 **D'équipe** (`TeamTactics`), toutes les 0,3 s :
 - *mode* selon le rapport de forces : `press` (supériorité), `balanced`, `defend` (infériorité : regroupement, les blessés reculent) ;
 - *cibles* : concentration sur les ennemis affaiblis, isolés ou à terre, avec un nombre limité d'attaquants par cible ;

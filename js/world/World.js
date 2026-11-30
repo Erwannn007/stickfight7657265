@@ -22,7 +22,7 @@ import { Terrain } from './Terrain.js';
 const W = CONFIG.world;
 const NEUTRAL_INPUT = {
   move: 0, run: false, jump: false, attack: null, block: false, dash: false,
-  tech: false, drop: false, pickup: false, throwWeapon: false, rest: false,
+  tech: false, drop: false, pickup: false, throwWeapon: false, rest: false, emote: null,
 };
 
 /** Impact d'un corps projeté sur un autre combattant (effet bowling). */
@@ -245,7 +245,7 @@ export class World {
   #onHit({ attacker, target, move, result, x, y, swing }) {
     const fx = this.effects;
     const dir = attacker.facing;
-    for (const brain of this.brains.values()) brain.observe({ attacker, target, result });
+    for (const brain of this.brains.values()) brain.observe({ attacker, target, result, move });
     for (const tactics of this.tactics.values()) tactics.observe?.({ attacker, target, result });
     if (result === 'grab') {
       fx.ring(x, y, '#ffffff', 14);
@@ -270,7 +270,7 @@ export class World {
       fx.sparks(x, y, target.team.color, 30, 420);
       fx.ring(x, y, target.team.color, 48);
       fx.addShake(move.shake * 2 + 4);
-      this.bus.emit('ko', { fighter: target });
+      this.#notifyKO(target, attacker);
     }
   }
 
@@ -364,7 +364,7 @@ export class World {
     for (const f of this.fighters) {
       if (!f.alive || !f.onGround || f.floor?.hazard !== 'lava') continue;
       const result = f.burn(CONFIG.fighter.lavaDamage);
-      if (result === 'ko') this.bus.emit('ko', { fighter: f });
+      if (result === 'ko') this.#notifyKO(f, f.lastHitBy);
     }
   }
 
@@ -378,8 +378,14 @@ export class World {
       this.effects.ringOut(x, y, f.team.color, f.vx / len, f.vy / len);
       f.health = 0;
       f.die();
-      this.bus.emit('ko', { fighter: f });
+      this.#notifyKO(f, f.lastHitBy);
     }
+  }
+
+  /** Un combattant tombe : l'interface (ralenti) et les esprits des combattants sont prévenus. */
+  #notifyKO(victim, killer) {
+    this.bus.emit('ko', { fighter: victim, killer });
+    for (const brain of this.brains.values()) brain.onKO?.(victim, killer?.id ? killer : null);
   }
 
   /** Pendant le combat, des armes tombent du ciel de temps en temps. */
