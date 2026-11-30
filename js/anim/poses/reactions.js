@@ -133,6 +133,38 @@ export default {
     lFt: 0.6, lFs: 0.3, lBt: -0.3, lBs: -0.6,
   },
 
+  // ---- Fatigue et récupération ---------------------------------------------
+  tired_hunch: {
+    lean: 0.4, head: 0.28, lift: -1.5,
+    aFu: 0.5, aFf: 1.7, aBu: 0.3, aBf: 1.5,
+    lFt: 0.42, lFs: 0.02, lBt: -0.26, lBs: -0.58,
+  },
+  tired_heave: {
+    lean: 0.5, head: 0.18, lift: -2.6,
+    aFu: 0.42, aFf: 1.45, aBu: 0.24, aBf: 1.3,
+    lFt: 0.46, lFs: -0.04, lBt: -0.24, lBs: -0.64,
+  },
+  rest_knees_in: {
+    lean: 0.92, head: -0.35, lift: -1,
+    aFu: 0.55, aFf: 0.25, aBu: 0.45, aBf: 0.2,
+    lFt: 0.45, lFs: -0.05, lBt: -0.15, lBs: -0.45,
+  },
+  rest_knees_out: {
+    lean: 0.8, head: -0.48, lift: 0.4,
+    aFu: 0.6, aFf: 0.3, aBu: 0.5, aBf: 0.25,
+    lFt: 0.42, lFs: -0.02, lBt: -0.16, lBs: -0.42,
+  },
+  recover_stretch: {
+    lean: -0.15, head: -0.3, lift: 1,
+    aFu: 2.6, aFf: 3.0, aBu: 2.4, aBf: 2.9,
+    lFt: 0.2, lFs: 0.05, lBt: -0.2, lBs: -0.25,
+  },
+  exhausted_slump: {
+    lean: 0.65, head: 0.45, lift: -3,
+    aFu: 0.2, aFf: 0.4, aBu: 0.1, aBf: 0.3,
+    lFt: 0.6, lFs: 0.3, lBt: -0.1, lBs: -0.8,
+  },
+
   // ---- Saisi au doigt ------------------------------------------------------
   held_a: {
     lean: 0, head: 0.2,

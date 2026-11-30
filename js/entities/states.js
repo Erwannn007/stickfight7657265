@@ -17,9 +17,10 @@
  */
 import { CONFIG } from '../config.js';
 import { THROWS } from '../combat/moves/index.js';
-import { wrapAngle, clamp, lerp } from '../core/math.js';
+import { wrapAngle, clamp, lerp, rand } from '../core/math.js';
 
 const F = CONFIG.fighter;
+const EN = CONFIG.energy;
 
 /** Actions possibles depuis un état « au sol, libre ». */
 function groundActions(f) {
@@ -41,6 +42,9 @@ function groundActions(f) {
 const airClip = (f) => (f.vy < -220 ? 'jump_rise' : f.vy < 160 ? 'jump_apex' : 'fall');
 const pickOne = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
+/** Clip de repos selon l'humeur : victoire, fatigue ou garde normale. */
+const idleClip = (f) => (f.cheering ? 'victory' : f.tired ? 'tired' : 'idle');
+
 /** Réaction physique des membres à un coup, proportionnelle à sa force. */
 function flinch(f, force, { head = -12, lean = -4 } = {}) {
   const a = f.anim;
@@ -61,13 +65,27 @@ export const STATES = {
     plant: true,
     groundOnly: true,
     leanWithSpeed: true,
-    enter(f) { f.anim.play(f.cheering ? 'victory' : 'idle', { blend: 0.14 }); },
+    enter(f) {
+      f.anim.play(idleClip(f), { blend: 0.14 });
+      f.fidgetAt = rand(2.5, 6);
+    },
     update(f, dt) {
       f.friction(dt, F.groundFriction);
       f.turnToInput();
       if (groundActions(f)) return;
       if (Math.abs(f.input.move) > 0.1) return f.change('move');
-      if (f.cheering) f.anim.play('victory');
+      if (f.input.rest && f.tired) return f.change('rest');
+
+      // Geste de repos de temps en temps (rouler les épaules, la nuque…) quand rien ne menace.
+      const fidgeting = f.anim.name?.startsWith('fidget');
+      if (fidgeting) {
+        if (f.anim.finished || !f.calm || f.tired) f.anim.play(idleClip(f), { blend: 0.25 });
+      } else if (f.calm && !f.tired && !f.cheering && f.stateTime > f.fidgetAt) {
+        f.anim.play(pickOne(f.anim.character.fidgets), { restart: true });
+        f.fidgetAt = f.stateTime + f.anim.duration + rand(4, 9);
+      } else {
+        f.anim.play(idleClip(f), { blend: 0.3 });
+      }
     },
   },
 
@@ -83,17 +101,19 @@ export const STATES = {
       const dir = Math.sign(i.move);
       const fast = Math.abs(f.vx) > f.stats.runSpeed * F.skidThreshold;
       // Arrêt ou demi-tour en pleine course : dérapage.
-      if (!dir || (i.run && dir !== f.facing && fast)) return f.change(fast ? 'skid' : 'idle');
+      if (!dir || (i.run && !f.tired && dir !== f.facing && fast)) return f.change(fast ? 'skid' : 'idle');
 
-      if (i.run) f.facing = dir;
+      const wantsRun = i.run && !f.tired;
+      if (wantsRun) f.facing = dir;
       else f.turnToInput();
-      const run = i.run && dir === f.facing;
-      const target = dir * Math.abs(i.move) * (run ? f.stats.runSpeed : f.stats.walkSpeed);
+      const run = wantsRun && dir === f.facing;
+      if (run) f.spend(EN.runCost * dt);
+      const target = dir * Math.abs(i.move) * (run ? f.stats.runSpeed : f.stats.walkSpeed) * f.vigor;
       f.accelerate(target, F.groundAccel, dt);
 
       // Marche → course en continu selon la vitesse, foulée synchronisée.
       const forward = f.vx * f.facing;
-      const mix = clamp((forward - f.stats.walkSpeed) / (f.stats.runSpeed - f.stats.walkSpeed), 0, 1);
+      const mix = clamp((forward - f.stats.walkSpeed * f.vigor) / (f.stats.runSpeed - f.stats.walkSpeed), 0, 1);
       f.anim.playBlend('walk', 'run');
       f.anim.mix = mix;
       f.advancePhase(dt, lerp(F.walkStride, F.runStride, mix), mix > 0.6);
@@ -128,7 +148,8 @@ export const STATES = {
     twoHands: true,
     invuln: (f) => f.stateTime < 0.12,
     enter(f) {
-      f.vx = -f.facing * F.dashSpeed;
+      f.spend(EN.dashCost);
+      f.vx = -f.facing * F.dashSpeed * f.vigor;
       f.vy = -F.dashHop;
       f.onGround = false;
       f.anim.play('dash_back', { restart: true });
@@ -148,7 +169,8 @@ export const STATES = {
     update(f, dt) {
       f.friction(dt, 4);
       if (f.stateTime < F.jumpSquatTime) return;
-      f.vy = -f.stats.jumpPower;
+      f.spend(EN.jumpCost);
+      f.vy = -f.stats.jumpPower * (f.tired ? EN.tiredJump : 1);
       f.vx += f.input.move * f.stats.airSpeed * 0.5;
       f.onGround = false;
       f.fx.dust(f.x, f.y, 6, 0);
@@ -200,14 +222,16 @@ export const STATES = {
     edgeStop: true,
     plant: true,
     enter(f, { move, chain }) {
-      f.attack = { move, time: 0, hasHit: false, lunged: false };
+      const speed = f.tired ? EN.tiredAttackSpeed : 1;
+      f.attack = { move, time: 0, hasHit: false, lunged: false, speed };
       f.input.attack = null;
-      f.anim.play(move.clipId, { restart: true, blend: chain ? 0.03 : move.blend, duration: move.duration });
+      f.spend(move.cost * (f.weapon?.weight ?? 1));
+      f.anim.play(move.clipId, { restart: true, blend: chain ? 0.03 : move.blend, duration: move.duration / speed });
     },
     update(f, dt) {
       const a = f.attack;
       const m = a.move;
-      a.time += dt;
+      a.time += dt * a.speed;
       const p = a.time / m.duration;
 
       if (m.lunge && !a.lunged && p >= m.lunge.at) {
@@ -268,10 +292,7 @@ export const STATES = {
     },
     update(f, dt) {
       f.friction(dt, 6);
-      if (f.stateTime >= 0.9) {
-        f.guard = f.maxGuard * 0.5;
-        f.change('idle');
-      }
+      if (f.stateTime >= 0.9) f.change('idle');
     },
   },
 
@@ -398,7 +419,10 @@ export const STATES = {
   throwing: {
     edgeStop: true,
     plant: true,
-    enter(f, { thr }) { f.anim.play(thr.clipId, { restart: true, duration: thr.duration }); },
+    enter(f, { thr }) {
+      f.spend(thr.cost ?? EN.throwCost);
+      f.anim.play(thr.clipId, { restart: true, duration: thr.duration });
+    },
     update(f, dt) {
       const d = f.stateData;
       const p = f.stateTime / d.thr.duration;
@@ -473,6 +497,51 @@ export const STATES = {
       f.friction(dt, F.groundFriction);
       if (f.weapon && f.stateTime >= 0.2) f.throwWeapon();
       if (f.stateTime >= 0.4) f.change('idle');
+    },
+  },
+
+  // ---- Fatigue -------------------------------------------------------------
+  // Mains sur les genoux, grandes respirations : récupère beaucoup plus vite.
+  rest: {
+    actionable: true,
+    plant: true,
+    groundOnly: true,
+    edgeStop: true,
+    enter(f) { f.anim.play('rest'); },
+    update(f, dt) {
+      f.friction(dt, F.groundFriction);
+      if (groundActions(f)) return;
+      if (Math.abs(f.input.move) > 0.1) return f.change('move');
+      const full = f.energy >= f.maxEnergy * 0.95;
+      if (full || (!f.input.rest && f.stateTime > 0.4)) f.change(full || !f.tired ? 'recover' : 'idle');
+    },
+  },
+
+  // Se redresse en s'étirant : on a repris son souffle.
+  recover: {
+    plant: true,
+    groundOnly: true,
+    edgeStop: true,
+    enter(f) { f.anim.play('recover', { restart: true }); },
+    update(f, dt) {
+      f.friction(dt, F.groundFriction);
+      if (f.stateTime > 0.5 && groundActions(f)) return;
+      if (f.stateTime >= f.anim.duration) f.change('idle');
+    },
+  },
+
+  // À bout de souffle : on titube, vulnérable.
+  exhausted: {
+    plant: true,
+    groundOnly: true,
+    edgeStop: true,
+    enter(f) {
+      f.anim.play('exhausted', { restart: true, duration: EN.exhaustedTime });
+      f.anim.impulse('lean', 4);
+    },
+    update(f, dt) {
+      f.friction(dt, F.groundFriction);
+      if (f.stateTime >= EN.exhaustedTime) f.change('idle');
     },
   },
 

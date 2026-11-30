@@ -12,6 +12,7 @@
  *  reaction    'hurt' | 'launch' (projeté en vrille) | 'knockdown' (fauché)
  *  lunge       { at, speed } élan vers l'avant
  *  air         coup aérien
+ *  cost        énergie dépensée (par défaut selon les dégâts)
  *  keys        clés d'animation (voir anim/library.js) ; 4e élément optionnel = courbe
  *              ('in' | 'out' | 'inout' | 'linear'). Par défaut : armé 'inout',
  *              frappe 'in' (accélère jusqu'à l'impact), retour 'out'.
@@ -47,6 +48,7 @@ export function defineMove(def) {
   if (MOVES[def.id]) console.warn(`[moves] coup dupliqué : ${def.id}`);
   const move = { ...DEFAULTS, ...def };
   move.guardDamage ??= move.damage * 1.6;
+  move.cost ??= move.grab ? 6 : Math.round(3 + move.damage * 0.55);
   move.clipId = registerClip({
     id: `move:${move.id}`,
     duration: move.duration,

@@ -92,6 +92,8 @@ export class FighterBrain {
     const dist = Math.abs(target.x - f.x);
     const dir = Math.sign(target.x - f.x) || f.facing;
     i.face = dir;
+    f.lookAt = target;
+    f.calm = !enemies.some((e) => Math.abs(e.x - f.x) < 120 && Math.abs(e.y - f.y) < 60);
 
     this.#continueCombo();
     if (this.#reflexes(dt, enemies)) return;
@@ -311,6 +313,9 @@ export class FighterBrain {
     this.climbing = false;
     if (!f.actionable) return;
 
+    // Fatigué : se mettre à l'abri et reprendre son souffle.
+    if (this.#manageFatigue(world, enemies, target, dist, dir)) return;
+
     // Cible sur un autre étage : on monte ou on descend la rejoindre.
     if (target.onGround && Math.abs(target.y - f.y) > 28) return this.#changeLevel(world, target);
 
@@ -424,8 +429,11 @@ export class FighterBrain {
 
     for (const id of ms.ground) {
       const m = MOVES[id];
-      if (!inRange(m, dist)) continue;
+      if (!inRange(m, dist) || m.cost > f.energy) continue;
       let s = ai.aggression * (m.weight ?? 1);
+      // On économise son souffle, et on presse un adversaire épuisé.
+      s *= 0.4 + 0.6 * (f.energy / f.maxEnergy);
+      if (target.tired || target.state === 'exhausted') s *= 1.5;
       if (open) s *= 1 + 3 * ai.punishSkill * Math.min(2, 0.12 / startup(m));
       // Coup lent : réservé aux ouvertures, ou pour briser une garde.
       const slow = startup(m) > 0.22;
@@ -460,6 +468,39 @@ export class FighterBrain {
     options.push({ id: null, s: wait });
     const pick = weightedPick(options, (o) => o.s);
     return pick.id ? pick : null;
+  }
+
+  /**
+   * Gestion de la fatigue : à l'abri (aucun ennemi proche), on se repose mains
+   * sur les genoux ; menacé, on recule vers ses alliés en ne punissant que les
+   * ouvertures évidentes.
+   * @returns {boolean} true si la fatigue dicte l'action
+   */
+  #manageFatigue(world, enemies, target, dist, dir) {
+    const { f } = this;
+    const i = f.input;
+    if (!f.tired) {
+      i.rest = false;
+      return false;
+    }
+    const nearest = Math.min(...enemies.map((e) => Math.abs(e.x - f.x) + Math.abs(e.y - f.y)));
+    if (nearest > 150) {
+      Object.assign(i, { rest: true, move: 0, run: false, attack: null });
+      this.plan = null;
+      return true;
+    }
+    i.rest = false;
+    // Menacé : punir seulement une ouverture évidente avec un coup rapide.
+    if (this.#vulnerable(target) && dist < 50) return false;
+    const allies = world.alliesOf(f);
+    const away = allies.length
+      ? Math.sign(allies.reduce((sum, a) => sum + a.x, 0) / allies.length - f.x) || -dir
+      : -dir;
+    i.move = away === dir ? -dir : away;
+    i.run = false;
+    this.plan = null;
+    this.#navigate(world, target);
+    return true;
   }
 
   /**

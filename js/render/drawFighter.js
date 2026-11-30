@@ -70,19 +70,21 @@ function drawShadow(ctx, sk, terrain) {
   ctx.fill();
 }
 
+/** Barres de vie (haut) et d'énergie (bas) ; l'énergie clignote quand on est fatigué. */
 function drawBars(ctx, f, sk) {
   const w = 30;
   const x = Math.round(sk.head.x - w / 2);
-  const y = Math.min(sk.head.y, sk.neck.y) - sk.headRadius - 11;
+  const y = Math.min(sk.head.y, sk.neck.y) - sk.headRadius - 12;
   const hp = f.health / f.maxHealth;
-  const guard = f.guard / f.maxGuard;
+  const en = f.energy / f.maxEnergy;
 
-  ctx.fillStyle = 'rgba(0,0,0,0.55)';
-  ctx.fillRect(x - 1, y - 1, w + 2, 7);
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(x - 1, y - 1, w + 2, 8);
   ctx.fillStyle = hp > 0.5 ? '#4ade80' : hp > 0.25 ? '#facc15' : '#ef4444';
   ctx.fillRect(x, y, w * hp, 3.5);
-  ctx.fillStyle = guard < 0.3 ? '#fb923c' : '#7dd3fc';
-  ctx.fillRect(x, y + 4, w * guard, 1.5);
+  const blink = f.tired && Math.floor(f.clock * 4) % 2 === 0;
+  ctx.fillStyle = f.tired ? (blink ? '#f97316' : '#7c3a12') : '#fbbf24';
+  ctx.fillRect(x, y + 4.5, w * en, 2);
 }
 
 export function drawFighter(ctx, f, { terrain, showBars }, sk = f.skeleton) {

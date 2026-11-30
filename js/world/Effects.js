@@ -62,6 +62,12 @@ export class Effects {
     }
   }
 
+  /** Goutte de sueur (fatigue). */
+  sweat(x, y, dir) {
+    const life = rand(0.4, 0.7);
+    this.#push({ kind: 'sweat', x, y, vx: dir * rand(30, 70), vy: rand(-90, -50), life, maxLife: life, size: rand(0.9, 1.4), color: '#a9dcff', gravity: 0.6 });
+  }
+
   /** Cailloux / éclats de sol projetés (marteau, réception violente). */
   debris(x, y, count = 8, color = '#8a7a6a', power = 280) {
     for (let i = 0; i < count; i++) {

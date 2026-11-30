@@ -11,10 +11,12 @@ export const STANCES = {
   boxer: {
     poses: { guard: 'boxer_guard', block: 'boxer_block' },
     clips: { idle: 'idle_boxer', victory: 'victory_boxer' },
+    fidgets: ['fidget_shoulders', 'fidget_neck'],
   },
   ninja: {
     poses: { guard: 'ninja_guard', block: 'ninja_block' },
     clips: { idle: 'idle_ninja', victory: 'victory_ninja' },
+    fidgets: ['fidget_stretch', 'fidget_neck'],
   },
 };
 
@@ -55,6 +57,10 @@ export const MOVESETS = {
 
 /** Clips par défaut (nom logique → clip) communs à tous. */
 export const DEFAULT_CLIPS = {
+  tired: 'tired',
+  rest: 'rest',
+  recover: 'recover',
+  exhausted: 'exhausted',
   idle: 'idle_neutral',
   walk: 'walk',
   run: 'run_jog',

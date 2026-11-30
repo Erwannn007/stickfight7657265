@@ -48,6 +48,19 @@ function resolvePose(ref, character, base) {
   return fillPose(pose, base);
 }
 
+/**
+ * Surcharges d'une clé : { lean: 0.3 } remplace la valeur, { 'lean+': 0.1 } l'ajoute.
+ * Les surcharges relatives gardent le style de chaque personnage (garde, arme…).
+ */
+function applyOverrides(pose, over) {
+  const out = { ...pose };
+  for (const [k, v] of Object.entries(over)) {
+    if (k.endsWith('+')) out[k.slice(0, -1)] += v;
+    else out[k] = v;
+  }
+  return out;
+}
+
 /** Compile un clip pour un personnage (poses résolues et complètes, mis en cache). */
 export function compileClip(clipId, character) {
   const cacheKey = `${character.id}|${clipId}`;
@@ -61,7 +74,7 @@ export function compileClip(clipId, character) {
   if (character.guardOverlay) guard = fillPose(character.guardOverlay, guard);
   const keys = clip.keys.map(([t, ref, over, ease]) => {
     const p = resolvePose(ref, character, guard);
-    return [t, over ? fillPose(over, p) : p, EASES[ease] ?? null];
+    return [t, over ? applyOverrides(p, over) : p, EASES[ease] ?? null];
   });
   const wraps = clip.loop || clip.cycle;
   if (wraps && keys[keys.length - 1][0] < 1) keys.push([1, keys[0][1], null]);

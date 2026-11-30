@@ -94,6 +94,18 @@ Une carte = un fichier dans `js/maps/` (`defineMap`) : sols (en fractions de lar
 
 Une arme = un `defineWeapon({...})` dans `js/items/weapons.js` : forme dessinée, couleurs, garde, coups, combos.
 
+## Vie, énergie et respiration
+
+Chaque combattant a deux barres : **vie** (verte → rouge) et **énergie** (ambre).
+
+- Coups (selon leur puissance et le poids de l'arme), course, sauts, esquives et projections coûtent de l'énergie ; **parer** aussi : sans énergie, la garde cède.
+- Elle se recharge au repos, moins vite en marchant, presque pas en plein effort.
+- **Fatigué** (< 25 %, jusqu'à repasser 50 %) : plus lent, ne court plus, frappe moins vite, posture voûtée, halète, transpire ; la barre clignote.
+- **À bout de souffle** (0 %) : il titube un instant, vulnérable.
+- L'IA fatiguée **se met à l'abri** (loin des ennemis, vers ses alliés) et **récupère mains sur les genoux**, puis se redresse en s'étirant ; ses coéquipiers la couvrent, et l'équipe adverse vise les combattants épuisés.
+
+Couche « vivante » sur toutes les animations : **respiration** (plus rapide et ample avec l'effort), **tête qui suit la cible**, **gestes au repos** quand rien ne menace (rouler les épaules, craquer la nuque, s'étirer, moulinet avec l'arme). Réglages dans `CONFIG.energy` et `CONFIG.breath`.
+
 ## Combat
 
 - **Triangle** : un coup bat une prise, une prise bat la garde, la garde bat les coups.
@@ -129,6 +141,7 @@ Une arme = un `defineWeapon({...})` dans `js/items/weapons.js` : forme dessinée
 ## Outils d'animation
 
 - `sheet.html` — **planche d'animations** : chaque clip échantillonné image par image, pour chaque personnage et chaque arme. Idéal pour repérer d'un coup d'œil une pose ratée.
+- `tools/weapons.html` — **galerie des armes** en grand, pour retoucher leur dessin (`js/render/drawWeapon.js`).
 - `viewer.html` — **visualiseur** : un clip au ralenti, édition des poses-clés (voir ci-dessous).
 
 ## Visualiseur d'animations

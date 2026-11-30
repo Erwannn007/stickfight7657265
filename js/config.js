@@ -53,7 +53,6 @@ export const CONFIG = Object.freeze({
     thrownImpactSpeed: 260,
     dashSpeed: 430,
     dashHop: 170,
-    guardRegen: 18,
     wallBounceSpeed: 380,
     torsoThickness: 4,
     separation: 22,
@@ -64,6 +63,35 @@ export const CONFIG = Object.freeze({
     max: 8, // armes présentes en même temps (les plus anciennes disparaissent)
     maxAuto: 3, // la pluie d'armes s'arrête quand il y en a déjà autant au sol
     dropInterval: [5, 9], // secondes entre deux chutes d'armes pendant un combat
+  },
+
+  /** Endurance : chaque effort coûte, le repos la recharge. */
+  energy: {
+    tiredBelow: 0.25, // fatigué sous 25 %…
+    recoveredAbove: 0.5, // …jusqu'à repasser au-dessus de 50 %
+    regenDelay: 0.45, // pas de récupération juste après un effort (s)
+    regenIdle: 22,
+    regenWalk: 14,
+    regenRest: 48,
+    regenOther: 8,
+    runCost: 6, // par seconde de course
+    jumpCost: 6,
+    airJumpCost: 5,
+    dashCost: 9,
+    throwCost: 10,
+    blockFactor: 0.5, // énergie perdue par point de « guardDamage » paré
+    tiredSpeed: 0.75,
+    tiredAttackSpeed: 0.85,
+    tiredJump: 0.85,
+    exhaustedTime: 0.8,
+  },
+
+  /** Respiration (couche additive sur toutes les poses). */
+  breath: {
+    calmRate: 0.3, // Hz au repos
+    maxRate: 1.6, // Hz à bout de souffle
+    calmAmp: 0.02,
+    maxAmp: 0.08,
   },
 
   ragdoll: {

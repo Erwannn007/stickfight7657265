@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Stick Fight — Armes</title>
+<style>body{margin:0;background:#151a26;color:#e8ecf5;font:13px system-ui;display:flex;flex-wrap:wrap;gap:16px;padding:16px}figure{margin:0;background:#1d2333;border-radius:12px;padding:8px;text-align:center}</style>
+<script type="module">
+import { WEAPONS } from '../js/items/weapons.js';
+import { drawWeapon } from '../js/render/drawWeapon.js';
+for (const w of Object.values(WEAPONS)) {
+  const fig = document.createElement('figure');
+  const c = document.createElement('canvas');
+  const dpr = devicePixelRatio || 1, W = 300, H = 120, k = 4.6;
+  c.width = W * dpr; c.height = H * dpr; c.style.width = W + 'px'; c.style.height = H + 'px';
+  const ctx = c.getContext('2d');
+  ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * 20, dpr * H / 2);
+  drawWeapon(ctx, w, { x: 0, y: 0 }, { x: w.length, y: 0 });
+  fig.append(c, Object.assign(document.createElement('figcaption'), { textContent: w.name }));
+  document.body.append(fig);
+}
+</script></head><body></body></html>

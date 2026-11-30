@@ -16,7 +16,7 @@
 const INTERVAL = 0.3;
 
 const hp = (f) => f.health / f.maxHealth;
-const OPEN = new Set(['knockdown', 'getup', 'hurt', 'guardbreak', 'land', 'launched', 'grabbed']);
+const OPEN = new Set(['knockdown', 'getup', 'hurt', 'guardbreak', 'land', 'launched', 'grabbed', 'exhausted', 'rest']);
 
 export class TeamTactics {
   constructor(teamId) {
@@ -64,7 +64,8 @@ export class TeamTactics {
         if (score > bestScore) { bestScore = score; best = e; }
       }
       best ??= this.#closest(enemies, ally);
-      const retreat = this.mode === 'defend' && hp(ally) < 0.25 && allies.length > 1;
+      // Blessé en défense, ou épuisé : on se replie pendant que les autres couvrent.
+      const retreat = allies.length > 1 && ((this.mode === 'defend' && hp(ally) < 0.25) || ally.tired);
       assigned.set(ally, { target: best, role: retreat ? 'retreat' : 'fight' });
       load.set(best, (load.get(best) ?? 0) + 1);
     }
@@ -101,7 +102,7 @@ export class TeamTactics {
   #value(e, world) {
     const mates = world.fighters.filter((o) => o !== e && o.alive && o.team === e.team);
     const isolation = mates.length ? Math.min(1.5, Math.min(...mates.map((o) => Math.abs(o.x - e.x))) / 150) : 1.5;
-    return (1 - hp(e)) * 2 + isolation + (OPEN.has(e.state) ? 0.8 : 0);
+    return (1 - hp(e)) * 2 + isolation + (OPEN.has(e.state) ? 0.8 : 0) + (e.tired ? 0.7 : 0);
   }
 
   #closest(list, to) {

@@ -16,7 +16,7 @@ const DEFAULT_BODY = {
 
 const DEFAULT_STATS = {
   health: 140,
-  guard: 60,
+  energy: 100, // endurance : coups, course, sauts, parades
   walkSpeed: 110,
   runSpeed: 330,
   airSpeed: 220,
@@ -69,6 +69,7 @@ export function defineCharacter(def) {
     stats: { ...DEFAULT_STATS, ...def.stats },
     ai: { ...DEFAULT_AI, ...def.ai },
     poses: { ...stance.poses, ...def.poses },
+    fidgets: def.fidgets ?? stance.fidgets ?? ['fidget_neck'],
     clips: { ...DEFAULT_CLIPS, ...stance.clips, ...loco.clips, ...def.clips },
     // `moves` permet de surcharger une partie du set : { ground, air, combos }.
     moveset: { ...moveset, ...def.moves },

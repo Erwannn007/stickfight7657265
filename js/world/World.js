@@ -22,7 +22,7 @@ import { Terrain } from './Terrain.js';
 const W = CONFIG.world;
 const NEUTRAL_INPUT = {
   move: 0, run: false, jump: false, attack: null, block: false, dash: false,
-  tech: false, drop: false, pickup: false, throwWeapon: false,
+  tech: false, drop: false, pickup: false, throwWeapon: false, rest: false,
 };
 
 /** Impact d'un corps projeté sur un autre combattant (effet bowling). */
@@ -184,7 +184,10 @@ export class World {
 
   pauseFight() {
     this.fighting = false;
-    for (const f of this.fighters) Object.assign(f.input, NEUTRAL_INPUT);
+    for (const f of this.fighters) {
+      Object.assign(f.input, NEUTRAL_INPUT);
+      f.calm = true;
+    }
     this.bus.emit('change');
   }
 

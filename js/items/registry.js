@@ -61,6 +61,7 @@ export function armedCharacter(character, weapon) {
       id: key,
       guardOverlay: weapon.guard,
       clips: { ...character.clips, idle: 'idle_armed' },
+      fidgets: ['fidget_flourish', 'fidget_neck'],
     });
     armedCache.set(key, c);
   }

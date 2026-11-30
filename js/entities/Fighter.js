@@ -17,6 +17,8 @@ import { Ragdoll } from './Ragdoll.js';
 import { STATES } from './states.js';
 
 const F = CONFIG.fighter;
+const EN = CONFIG.energy;
+const BR = CONFIG.breath;
 const G = CONFIG.world.gravity;
 const TRAIL_LEN = 4;
 const TRAIL_STEP = 1 / 60;
@@ -50,12 +52,22 @@ export class Fighter {
     this.stats = { ...s, walkSpeed: s.walkSpeed * rand(0.95, 1.05), runSpeed: s.runSpeed * rand(0.95, 1.05) };
     this.maxHealth = s.health;
     this.health = s.health;
-    this.maxGuard = s.guard;
-    this.guard = s.guard;
+    this.maxEnergy = s.energy;
+    this.energy = s.energy;
+    this.tired = false;
+    this.exertion = 0; // effort récent (0..1) : accélère la respiration
+    this.lastSpend = -10;
+    this.clock = 0;
+    this.breath = rand(0, Math.PI * 2);
+    this.lookAt = null; // cible regardée (la tête suit)
+    this.lookHead = 0;
+    this.calm = true; // aucun danger proche : gestes de repos possibles
+    this.fidgetAt = rand(2, 5);
+    this.sweatClock = 0;
 
     this.input = {
       move: 0, run: false, face: 0, jump: false, attack: null, block: false, dash: false,
-      tech: false, throwId: null, drop: false, pickup: false, throwWeapon: false,
+      tech: false, throwId: null, drop: false, pickup: false, throwWeapon: false, rest: false,
     };
     this.grabber = null;
     this.thrower = null; // lanceur, tant que le corps projeté peut percuter quelqu'un
@@ -66,7 +78,7 @@ export class Fighter {
     this.anim = new Animator(character);
     this.ik = new FootIK();
     this.handIK = new HandIK();
-    this.additive = { lean: 0 };
+    this.additive = { lean: 0, head: 0, lift: 0, aFu: 0, aBu: 0 };
     this.accelLean = 0;
     this.lastVx = 0;
     this.phase = 0;
@@ -154,9 +166,21 @@ export class Fighter {
     }
   }
 
+  /** Dépense d'énergie (coups, course, sauts…). */
+  spend(amount) {
+    if (amount <= 0) return;
+    this.energy = Math.max(0, this.energy - amount);
+    this.lastSpend = this.clock;
+    this.exertion = Math.min(1, this.exertion + amount / 40);
+  }
+
+  /** Facteur de vitesse dû à la fatigue (déplacements, coups). */
+  get vigor() { return this.tired ? EN.tiredSpeed : 1; }
+
   tryAttack(id, chain = false) {
     const move = MOVES[id];
     if (!move || move.air === this.onGround) return false;
+    if (this.energy < 2) return false; // à bout de souffle : plus la force de frapper
     if (move.weapon && move.weapon !== this.weapon?.id) return false;
     if (!chain && this.cooldown > 0) return false;
     this.cooldown = 0.08;
@@ -178,7 +202,8 @@ export class Fighter {
   airJump() {
     if (this.airJumps <= 0) return false;
     this.airJumps--;
-    this.vy = -this.stats.jumpPower * 0.85;
+    this.spend(EN.airJumpCost);
+    this.vy = -this.stats.jumpPower * 0.85 * (this.tired ? EN.tiredJump : 1);
     this.vx += this.input.move * 60;
     this.flipT = 0.0001;
     this.anim.play('jump_rise', { restart: true });
@@ -247,15 +272,17 @@ export class Fighter {
     const force = move.damage / 10;
 
     if ((this.state === 'block' || this.state === 'blockstun') && facingAttacker) {
-      this.guard -= move.guardDamage * attacker.stats.power;
+      // Parer coûte de l'énergie ; sans énergie, la garde cède.
+      const cost = move.guardDamage * attacker.stats.power * EN.blockFactor;
       this.health = Math.max(1, this.health - move.damage * 0.1);
       this.vx = dir * move.knockback.x * 0.45 * k;
       this.hitstop = move.hitstop * 0.8;
-      if (this.guard <= 0) {
-        this.guard = 0;
+      if (this.energy < cost) {
+        this.spend(this.energy);
         this.change('guardbreak');
         return 'guardbreak';
       }
+      this.spend(cost);
       this.change('blockstun', { time: move.blockstun });
       return 'block';
     }
@@ -421,9 +448,8 @@ export class Fighter {
     this.stateTime += dt;
     this.cooldown -= dt;
     this.dropTimer -= dt;
-    if (this.state !== 'block' && this.state !== 'blockstun') {
-      this.guard = Math.min(this.maxGuard, this.guard + F.guardRegen * dt);
-    }
+    this.clock += dt;
+    this.#updateEnergy(dt);
 
     if (this.state === 'grabbed') {
       STATES.grabbed.update(this, dt);
@@ -445,6 +471,7 @@ export class Fighter {
     const st = STATES[this.state];
     const body = this.character.body;
     this.#updateAccelLean(dt, !!st.leanWithSpeed);
+    this.#updateLife(dt, st);
     const pose = this.anim.update(dt, this.phase, this.additive);
     const floorY = this.onGround ? this.y : (terrain.floorBelow(this.x, this.y - 30)?.y ?? Infinity);
     this.skeleton = computeSkeleton(this, pose, this.facing, body, this.spin, floorY, this.weapon);
@@ -472,13 +499,65 @@ export class Fighter {
     }
   }
 
+  /** Récupération, fatigue (avec hystérésis), épuisement. */
+  #updateEnergy(dt) {
+    const st = this.state;
+    if (this.clock - this.lastSpend > EN.regenDelay) {
+      const rate = st === 'rest' ? EN.regenRest
+        : st === 'idle' || st === 'block' || st === 'recover' ? EN.regenIdle
+          : st === 'move' && !this.input.run ? EN.regenWalk : EN.regenOther;
+      this.energy = Math.min(this.maxEnergy, this.energy + rate * dt);
+    }
+    const ratio = this.energy / this.maxEnergy;
+    if (!this.tired && ratio < EN.tiredBelow) this.tired = true;
+    else if (this.tired && ratio > EN.recoveredAbove) this.tired = false;
+    this.exertion *= Math.exp(-0.5 * dt);
+    // Plus rien dans le réservoir : on titube un instant.
+    if (this.energy <= 0 && this.actionable && this.onGround) this.change('exhausted');
+  }
+
+  /**
+   * Couche « vivante » ajoutée à toutes les poses :
+   *  - respiration (plus rapide et ample avec l'effort et la fatigue) ;
+   *  - la tête suit la cible regardée ;
+   *  - posture voûtée et sueur quand on est fatigué.
+   */
+  #updateLife(dt, st) {
+    const a = this.additive;
+    const effort = Math.min(1, Math.max(this.exertion, 1 - this.energy / this.maxEnergy));
+    const rate = BR.calmRate + (BR.maxRate - BR.calmRate) * effort;
+    this.breath += Math.PI * 2 * rate * dt;
+    const calmState = st.plant && this.state !== 'attack';
+    const amp = (BR.calmAmp + (BR.maxAmp - BR.calmAmp) * effort) * (calmState ? 1 : this.state === 'move' ? 0.6 : 0.3);
+    const b = Math.sin(this.breath);
+    a.lean += b * amp * 0.7 + (this.tired && this.state === 'move' ? 0.15 : 0);
+    a.lift = b * amp * 12;
+    a.aFu = b * amp * 0.6;
+    a.aBu = b * amp * 0.6;
+
+    // Regard : la tête se lève ou se baisse vers la cible.
+    let look = 0;
+    if (this.lookAt?.alive && this.lookAt.skeleton) {
+      const dy = this.lookAt.skeleton.head.y - this.skeleton.head.y;
+      look = clamp(dy / 150, -0.35, 0.35) * (this.state === 'attack' ? 0.5 : 1);
+    }
+    this.lookHead += (look - this.lookHead) * Math.min(1, dt * 5);
+    a.head = this.lookHead + Math.sin(this.breath - 0.6) * amp * 0.6;
+
+    if (this.tired && (this.sweatClock -= dt) <= 0) {
+      this.sweatClock = rand(0.3, 0.7);
+      const head = this.skeleton.head;
+      this.fx.sweat(head.x - this.facing * 4, head.y - 4, -this.facing);
+    }
+  }
+
   /** Le buste se penche quand on accélère, se redresse quand on freine. */
   #updateAccelLean(dt, active) {
     const ax = (this.vx - this.lastVx) / dt;
     this.lastVx = this.vx;
     const target = active ? clamp(ax * this.facing * 0.00012, -0.3, 0.3) : 0;
     this.accelLean += (target - this.accelLean) * Math.min(1, dt * 8);
-    this.additive.lean = this.accelLean;
+    this.additive.lean = this.accelLean; // les autres couches s'y ajoutent ensuite
   }
 
   #physics(dt, terrain, bounds) {
