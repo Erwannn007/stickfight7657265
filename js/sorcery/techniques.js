@@ -24,7 +24,7 @@ import { registerClip } from '../anim/library.js';
 import { clamp, rand } from '../core/math.js';
 import {
   BlueOrb, RedShot, HollowPurple, Afterimage, DismantleSlash, FugaArrow,
-  WorldCut, UnlimitedVoid, MalevolentShrine, chestOf,
+  WorldCut, UnlimitedVoid, MalevolentShrine, chestOf, HITS,
 } from './spells.js';
 
 export const TECHNIQUES = {};
@@ -44,11 +44,13 @@ function defineTechnique(def) {
   if (tech.keys) tech.clipId = registerClip({ id: `tech:${tech.id}`, duration: tech.duration, blend: 0.06, keys: tech.keys });
   const { start, fire } = def;
   tech.start = (f, target, world, data) => {
+    world.sfx(`cast:${tech.id}`, f.x);
     if (tech.eyes) f.eyesT = tech.duration + 1.6;
     if (tech.announce === 'start') announce(f, world, tech);
     start?.(f, target, world, data);
   };
   tech.fire = (f, target, world, data) => {
+    world.sfx(`fire:${tech.id}`, f.x);
     if (tech.announce === 'fire') announce(f, world, tech);
     fire(f, target, world, data);
   };
@@ -247,7 +249,7 @@ defineTechnique({
     world.effects.addShake(8);
   },
   ai: ({ f, target, dist, enemies }) => {
-    const inside = within(enemies, f.x, f.y, 260);
+    const inside = within(enemies.filter((e) => !e.character.heavenly), f.x, f.y, 260);
     if (!inside) return 0;
     if (inside >= 3) return 0.6;
     if (target.character.cursed && dist < 220) return 0.15;
@@ -386,10 +388,12 @@ defineTechnique({
     world.effects.addShake(10);
   },
   ai: ({ f, target, dist, enemies }) => {
-    const inside = within(enemies, f.x, f.y, 260);
+    const inside = within(enemies.filter((e) => !e.character.heavenly), f.x, f.y, 260);
     if (!inside) return 0;
     if (inside >= 3) return 0.6;
     if (stopped(f, target) && dist < 220) return 0.35;
+    // En duel contre un adversaire encore en forme, le territoire vaut le coup.
+    if (target.character.cursed && target.health > target.maxHealth * 0.4) return 0.12;
     return inside >= 2 ? 0.15 : 0.03;
   },
 });
@@ -435,4 +439,104 @@ defineTechnique({
     const line = near(enemies, target.x, target.y, 160, 40);
     return line >= 3 ? 0.25 : target.character.cursed ? 0.08 : 0.01;
   },
+});
+
+// ==== Naoya Zen'in : Projection (24 images par seconde) ==================================
+
+/** Point d'arrivée sûr à côté de la cible (`side` : +1 de l'autre côté, -1 du côté du lanceur). */
+function frameSpot(f, target, world, side) {
+  const T = world.terrain;
+  const from = Math.sign(f.x - target.x) || -target.facing;
+  for (const s of [side, -side]) {
+    const x = target.x - from * s * 28;
+    if (x < world.bounds.minX || x > world.bounds.maxX) continue;
+    const floor = T.floorAt(x, target.y, 3);
+    if (floor && !floor.hazard) return { x, y: floor.y, floor };
+  }
+  return null;
+}
+
+/** Trajet image par image de (x0, y0) jusqu'au point d'arrivée. */
+function framePath(f, to, hops) {
+  const path = [];
+  for (let k = 1; k <= hops; k++) {
+    const t = k / hops;
+    path.push({ x: f.x + (to.x - f.x) * t, y: f.y + (to.y - f.y) * t, floor: to.floor });
+  }
+  return path;
+}
+
+defineTechnique({
+  id: 'projection',
+  name: 'PROJECTION',
+  instant: true,
+  cost: 9,
+  cooldown: 1.5,
+  canUse: (f, target, world) => target?.alive && target.onGround && !target.held && Math.abs(target.y - f.y) < 160 && !!frameSpot(f, target, world, 1),
+  fire(f, target, world) {
+    const spot = frameSpot(f, target, world, 1);
+    if (!spot) return;
+    const path = framePath(f, spot, 5);
+    path[path.length - 1].facing = Math.sign(target.x - spot.x) || f.facing;
+    f.change('projection', {
+      path,
+      onHop: (me) => world.addSpell(new Afterimage(me)),
+      onDone: (me) => {
+        me.speedT = 2.5;
+        me.cooldown = 0;
+        me.tryAttack('naoya_slap');
+      },
+    });
+  },
+  ai: ({ dist, dy }) => (dist > 80 && dist < 360 && Math.abs(dy) < 160 ? 1.5 : 0),
+});
+
+defineTechnique({
+  id: 'frame_rush',
+  name: 'RAFALE D’IMAGES',
+  kanji: '投射呪法',
+  color: '#f5c542',
+  instant: true,
+  announce: 'fire',
+  cost: 30,
+  cooldown: 8,
+  canUse: (f, target, world) => target?.alive && target.onGround && !target.held && Math.abs(target.y - f.y) < 40
+    && Math.abs(target.x - f.x) < 240 && !!frameSpot(f, target, world, 1) && !!frameSpot(f, target, world, -1),
+  fire(f, target, world) {
+    const near = frameSpot(f, target, world, -1);
+    const far = frameSpot(f, target, world, 1);
+    if (!near || !far) return;
+    // Aller-retours à travers la cible : une touche à chaque passage, puis l'image se fige.
+    const stops = [far, near, far, near, far];
+    const path = [];
+    let from = { x: f.x, y: f.y };
+    for (const stop of stops) {
+      for (let k = 1; k <= 2; k++) {
+        const t = k / 2;
+        path.push({ x: from.x + (stop.x - from.x) * t, y: from.y + (stop.y - from.y) * t, floor: stop.floor });
+      }
+      from = stop;
+    }
+    path[path.length - 1].facing = Math.sign(target.x - far.x) || f.facing;
+    f.change('projection', {
+      path,
+      // Chaque passage frappe tous les ennemis traversés (sur la même hauteur).
+      onHop: (me, p) => {
+        world.addSpell(new Afterimage(me));
+        const x0 = Math.min(me.x, p.x) - 6;
+        const x1 = Math.max(me.x, p.x) + 6;
+        for (const e of world.enemiesOf(me)) {
+          if (e.x < x0 || e.x > x1 || Math.abs(e.y - p.y) > 40) continue;
+          const c = chestOf(e);
+          world.strike(me, e, HITS.frameRush, c.x, c.y, Math.sign(p.x - me.x) || 1);
+          world.effects.slash(c.x, c.y, rand(-0.6, 0.6), 34, '#f5c542');
+        }
+      },
+      onDone: (me) => {
+        me.speedT = 2.5;
+        if (target.alive) target.freezeFrame(1.2);
+      },
+    });
+  },
+  ai: ({ target, dist }) => (dist < 200 && target.frameT <= 0 && target.stunT <= 0 ? 0.6 : 0),
 });

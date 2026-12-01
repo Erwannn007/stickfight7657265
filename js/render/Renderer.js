@@ -97,6 +97,12 @@ export class Renderer {
     return this.baseScale / this.cam.zoom;
   }
 
+  /** Position horizontale à l'écran (-1 à gauche, 1 à droite), pour le son. */
+  panOf(x) {
+    const half = this.cssW / (2 * this.cam.zoom);
+    return (x - this.cam.x) / half;
+  }
+
   /** Pixels CSS → unités d'une petite carte (zones de sécurité de l'écran). */
   toWorldUnits(cssPixels) {
     return cssPixels / this.baseScale;

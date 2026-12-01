@@ -6,6 +6,7 @@ import { STANCES, LOCOMOTION, MOVESETS, DEFAULT_CLIPS } from './styles.js';
 import { MOVES, THROWS } from '../combat/moves/index.js';
 import { CLIPS, POSES } from '../anim/library.js';
 import { TECHNIQUES } from '../sorcery/techniques.js';
+import { WEAPONS } from '../items/weapons.js';
 
 export const CHARACTERS = {};
 
@@ -25,6 +26,7 @@ const DEFAULT_STATS = {
   power: 1,
   defense: 1,
   weight: 1,
+  attackSpeed: 1, // multiplie la vitesse des coups
 };
 
 const DEFAULT_AI = {
@@ -70,6 +72,8 @@ export function defineCharacter(def) {
     costume: def.costume ?? null, // détails dessinés (cheveux, bandeau, marques) : render/drawCostume.js
     cursed: def.cursed ?? null, // énergie occulte : { energy, regen, infinity?, infinityCost?, blackFlash? }
     techniques: def.techniques ?? [], // ids de js/sorcery/techniques.js
+    heavenly: !!def.heavenly, // Restriction céleste : aucune énergie occulte, invisible aux territoires
+    startWeapon: def.startWeapon ?? null, // arme tenue dès l'apparition (jamais lâchée si dropChance 0)
     body: { ...DEFAULT_BODY, ...def.body },
     stats: { ...DEFAULT_STATS, ...def.stats },
     ai: { ...DEFAULT_AI, ...def.ai },
@@ -95,5 +99,6 @@ function validate(c) {
   for (const id of c.moveset.throws ?? []) if (!THROWS[id]) errors.push(`projection ${id}`);
   for (const id of c.techniques) if (!TECHNIQUES[id]) errors.push(`technique ${id}`);
   if (c.techniques.length && !c.cursed) errors.push('énergie occulte (cursed) pour ses techniques');
+  if (c.startWeapon && !WEAPONS[c.startWeapon]) errors.push(`arme ${c.startWeapon}`);
   if (errors.length) throw new Error(`[character] ${c.id} : introuvable → ${errors.join(', ')}`);
 }

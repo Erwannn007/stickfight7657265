@@ -338,6 +338,50 @@ const SHAPES = {
   },
 };
 
+/** Lance céleste inversée : anneau au pommeau, garde fourchue, lame droite. */
+SHAPES.isoh = (ctx, len, w) => {
+  const g = w.grip;
+  // Anneau (la chaîne s'y accroche).
+  ctx.beginPath();
+  ctx.arc(-1.6, 0, 1.5, 0, Math.PI * 2);
+  ctx.strokeStyle = '#9aa1b2';
+  ctx.lineWidth = 0.7;
+  ctx.stroke();
+  wrappedGrip(ctx, 0, g, 1.3, w.colors.handle, '#6b5a7a');
+  // Garde fourchue : une branche vers l'avant de chaque côté.
+  ctx.beginPath();
+  ctx.moveTo(g, -3.4);
+  ctx.lineTo(g + 1.2, -3.4);
+  ctx.lineTo(g + 5, -5.2);
+  ctx.lineTo(g + 1.8, -2.2);
+  ctx.lineTo(g + 1.8, 2.2);
+  ctx.lineTo(g + 5, 5.2);
+  ctx.lineTo(g + 1.2, 3.4);
+  ctx.lineTo(g, 3.4);
+  ctx.closePath();
+  ctx.fillStyle = across(ctx, -5, 5, STEEL);
+  ctx.fill();
+  outline(ctx, 0.5);
+  // Lame droite à double tranchant.
+  ctx.beginPath();
+  ctx.moveTo(g + 1.8, -1.3);
+  ctx.lineTo(len - 4, -1.1);
+  ctx.lineTo(len, 0);
+  ctx.lineTo(len - 4, 1.1);
+  ctx.lineTo(g + 1.8, 1.3);
+  ctx.closePath();
+  ctx.fillStyle = across(ctx, -1.3, 1.3, [[0, '#f6f8ff'], [0.5, '#c9cfdc'], [1, '#7c8498']]);
+  ctx.fill();
+  outline(ctx, 0.5);
+  // Reflet violet : l'arme annule les techniques.
+  ctx.strokeStyle = 'rgba(160,140,240,0.8)';
+  ctx.lineWidth = 0.4;
+  ctx.beginPath();
+  ctx.moveTo(g + 3, 0);
+  ctx.lineTo(len - 3, 0);
+  ctx.stroke();
+};
+
 /**
  * @param base  point du pommeau        tip  pointe de l'arme
  * @param flip  -1 pour retourner la lame (côté du tranchant selon le regard)

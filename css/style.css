@@ -257,6 +257,17 @@ html, body {
 
 .picker-option input { width: 18px; height: 18px; accent-color: var(--accent); }
 
+/* Bouton du son, discret dans le coin. */
+.btn.btn-corner {
+  position: fixed;
+  top: calc(8px + var(--sat));
+  right: calc(14px + var(--sar));
+  width: 40px;
+  height: 40px;
+  font-size: 18px;
+  opacity: 0.75;
+}
+
 /* ---- Messages -------------------------------------------------------- */
 
 .hint {
@@ -297,6 +308,16 @@ html, body {
 }
 
 .banner-actions { display: flex; gap: 12px; }
+
+/* Six personnages : sur un écran étroit, des cases plus compactes. */
+@media (max-width: 900px) {
+  :root { --slot: 46px; }
+  .hud { gap: 7px; }
+  .slots { gap: 7px; }
+  .btn { height: 46px; padding: 0 14px; }
+  .btn-icon { width: 46px; padding: 0; }
+  .btn-fight { min-width: 96px; }
+}
 
 @keyframes pop {
   from { opacity: 0; transform: scale(1.08); }

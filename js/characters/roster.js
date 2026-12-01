@@ -69,7 +69,7 @@ defineCharacter({
   locomotion: 'sprinter',
   moveset: 'sukuna',
   body: { torso: 25, lineWidth: 4.4 },
-  stats: { health: 170, energy: 130, walkSpeed: 115, runSpeed: 380, jumpPower: 640, power: 1.25, defense: 1.05, weight: 1.1 },
+  stats: { health: 170, energy: 130, walkSpeed: 115, runSpeed: 380, jumpPower: 640, power: 1.35, defense: 1.05, weight: 1.1 },
   // Cruel et agressif : il presse, enchaîne, tranche à distance.
   ai: {
     reaction: [0.08, 0.18], aggression: 0.85, blockSkill: 0.45, dodgeSkill: 0.2, counterSkill: 0.5, punishSkill: 0.9,
@@ -78,6 +78,53 @@ defineCharacter({
   // S'adapte à l'Infini (roue de Mahoraga) : après 8 coups arrêtés, ses attaques le traversent.
   cursed: { energy: 100, regen: 6, blackFlash: 0.08, adapts: true, color: '#ff4f7b' },
   techniques: ['dismantle', 'fuga', 'shrine', 'world_slash', 'rct'],
+});
+
+defineCharacter({
+  id: 'naoya',
+  name: 'Naoya',
+  title: 'Projection',
+  color: '#f5c542',
+  dark: '#a88a3d',
+  bodyColor: '#f0e2b6',
+  costume: 'naoya', // cheveux blonds plaqués en arrière, racines sombres, boucles d'oreilles
+  stance: 'naoya',
+  locomotion: 'ninja',
+  moveset: 'naoya',
+  body: { torso: 24, lineWidth: 4 },
+  stats: { health: 145, energy: 140, walkSpeed: 135, runSpeed: 470, jumpPower: 680, power: 1.2, defense: 1, weight: 0.9, attackSpeed: 1.2 },
+  // Arrogant et rapide : il fond sur sa cible, frappe, repart.
+  ai: {
+    reaction: [0.07, 0.16], aggression: 0.85, blockSkill: 0.3, dodgeSkill: 0.4, counterSkill: 0.5, punishSkill: 0.9,
+    antiAir: 0.6, techSkill: 0.6, comboSkill: 0.85, cornerSkill: 0.8, jumpiness: 0.1, itemSkill: 0, throwSkill: 0,
+  },
+  // frames : chance qu'un coup fige la victime dans une image.
+  cursed: { energy: 100, regen: 8, frames: 0.15, blackFlash: 0.04, color: '#f5c542' },
+  techniques: ['projection', 'frame_rush'],
+});
+
+defineCharacter({
+  id: 'toji',
+  name: 'Toji',
+  title: 'Tueur de sorciers',
+  color: '#7bd88f',
+  dark: '#4f5a4a',
+  bodyColor: '#aab4a6',
+  costume: 'toji', // cheveux noirs courts, cicatrice au coin des lèvres
+  stance: 'toji',
+  locomotion: 'sprinter',
+  moveset: 'boxer',
+  body: { torso: 25, upperArm: 12.5, foreArm: 12.5, thigh: 15.5, shin: 15.5, lineWidth: 4.6 },
+  stats: { health: 160, energy: 160, walkSpeed: 130, runSpeed: 440, jumpPower: 700, power: 1.2, defense: 1.25, weight: 1.35, attackSpeed: 1.2 },
+  // Prédateur : réflexes fulgurants, il presse sans relâche.
+  ai: {
+    reaction: [0.06, 0.14], aggression: 0.9, blockSkill: 0.45, dodgeSkill: 0.4, counterSkill: 0.6, punishSkill: 0.95,
+    antiAir: 0.8, techSkill: 0.8, comboSkill: 0.9, cornerSkill: 0.8, jumpiness: 0.08, itemSkill: 0, throwSkill: 0,
+  },
+  // Restriction céleste : aucune énergie occulte (pas de technique), mais un corps
+  // surhumain, invisible aux territoires ; sa Lance céleste inversée traverse l'Infini.
+  heavenly: true,
+  startWeapon: 'isoh',
 });
 
 export { CHARACTERS };

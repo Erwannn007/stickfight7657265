@@ -192,6 +192,7 @@ export const STATES = {
       f.friction(dt, 4);
       if (f.stateTime < F.jumpSquatTime) return;
       f.spend(EN.jumpCost);
+      f.world.sfx('jump', f.x);
       f.vy = -f.stats.jumpPower * (f.tired ? EN.tiredJump : 1);
       f.vx += f.input.move * f.stats.airSpeed * 0.5;
       f.onGround = false;
@@ -226,6 +227,7 @@ export const STATES = {
     groundOnly: true,
     enter(f, { hard = false }) {
       f.anim.play(hard ? 'land_hard' : 'land', { restart: true });
+      f.world.sfx('land', f.x, { hard });
       f.anim.impulse('lean', hard ? 7 : 3);
       f.fx.dust(f.x, f.y, hard ? 12 : 5, 0, hard ? 1.4 : 1);
       if (hard) f.fx.addShake(2);
@@ -244,10 +246,12 @@ export const STATES = {
     edgeStop: true,
     plant: true,
     enter(f, { move, chain }) {
-      const speed = f.tired ? EN.tiredAttackSpeed : 1;
+      // Vitesse d'attaque propre au personnage (Toji, Naoya), accélérée par la Projection.
+      const speed = (f.tired ? EN.tiredAttackSpeed : 1) * (f.stats.attackSpeed ?? 1) * (f.speedT > 0 ? 1.2 : 1);
       f.attack = { move, time: 0, hasHit: false, lunged: false, speed };
       f.input.attack = null;
       f.spend(move.cost * (f.weapon?.weight ?? 1));
+      if (!move.grab) f.world.sfx('swing', f.x, { weapon: !!move.weapon, k: Math.min(1.5, 0.6 + move.damage / 15) });
       f.anim.play(move.clipId, { restart: true, blend: chain ? 0.03 : move.blend, duration: move.duration / speed });
     },
     update(f, dt) {
@@ -305,6 +309,37 @@ export const STATES = {
       if (c.t >= 1) f.change('idle');
     },
     exit(f) { f.casting = null; },
+  },
+
+  // ---- Projection (Naoya) ---------------------------------------------------
+  // 24 images par seconde : il saute d'image en image le long d'un trajet décidé
+  // d'avance (`path`), laissant une silhouette à chaque image. Intouchable entre deux.
+  projection: {
+    noPhysics: true,
+    invuln: true,
+    enter(f) {
+      f.anim.play('naoya_blur', { restart: true });
+      f.stateData.i = 0;
+      f.stateData.next = 0;
+      f.vx = f.vy = 0;
+    },
+    update(f) {
+      const d = f.stateData;
+      if (f.stateTime < d.next) return;
+      const p = d.path[d.i++];
+      d.next += 1 / 24;
+      f.world.sfx('shutter', f.x);
+      d.onHop?.(f, p);
+      f.x = p.x;
+      f.y = p.y;
+      f.onGround = true;
+      f.floor = p.floor;
+      if (p.facing) f.setFacing(p.facing);
+      if (d.i >= d.path.length) {
+        f.change('idle');
+        d.onDone?.(f);
+      }
+    },
   },
 
   // ---- Défense ------------------------------------------------------------
@@ -424,6 +459,7 @@ export const STATES = {
       f.spinRate = 0;
       f.thrower = null;
       f.lieSide = f.spin <= 0 ? 'back' : 'front';
+      f.world.sfx('thud', f.x);
       f.anim.play(`knockdown_${f.lieSide}`, { restart: true });
       f.fx.dust(f.x, f.y, 9, 0, 1.3);
       f.fx.addShake(3);
@@ -595,6 +631,7 @@ export const STATES = {
       f.fx.debris(f.x + side * 4, f.y - 40, 10, '#8a8070', 220);
       f.fx.ring(f.x + side * 6, f.y - 40, '#ffffff', 26);
       f.fx.addShake(7);
+      f.world.sfx('heavy', f.x);
     },
     update(f) {
       f.spin *= 0.8;

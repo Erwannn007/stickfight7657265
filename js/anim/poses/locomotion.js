@@ -32,13 +32,13 @@ export function makeCycle(prefix, { legs, arms, armsF, armsB, body = {}, lift = 
 }
 
 // Jambe A : contact → amorti → passage → poussée → décollage → repli → balancier → attaque
-const RUN_LEGS = [
+export const RUN_LEGS = [
   [0.75, 0.5], [0.45, 0.1], [0.05, -0.25], [-0.45, -0.65],
   [-0.8, -1.3], [-0.35, -2.2], [0.55, -1.3], [1.05, -0.2],
 ];
-const RUN_LIFT = [0, -2, 1, 5, 0, -2, 1, 5];
+export const RUN_LIFT = [0, -2, 1, 5, 0, -2, 1, 5];
 
-const WALK_LEGS = [
+export const WALK_LEGS = [
   [0.45, 0.3], [0.25, 0.05], [0, -0.15], [-0.25, -0.4],
   [-0.45, -0.7], [-0.15, -1.1], [0.2, -0.6], [0.45, -0.05],
 ];

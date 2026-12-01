@@ -602,6 +602,35 @@ export function drawStun(ctx, f, sk) {
   ctx.globalCompositeOperation = 'source-over';
 }
 
+/** Figé dans une image (Naoya) : la victime est prise dans un photogramme de pellicule. */
+export function drawFilmFrame(ctx, f, sk) {
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let y0 = Infinity;
+  let y1 = -Infinity;
+  for (const k of ['head', 'neck', 'hip', 'handF', 'handB', 'footF', 'footB', 'elbowF', 'elbowB', 'kneeF', 'kneeB']) {
+    x0 = Math.min(x0, sk[k].x); x1 = Math.max(x1, sk[k].x);
+    y0 = Math.min(y0, sk[k].y); y1 = Math.max(y1, sk[k].y);
+  }
+  x0 -= 12; x1 += 12; y0 -= sk.headRadius + 10; y1 += 6;
+  const w = x1 - x0;
+  const h = y1 - y0;
+  ctx.fillStyle = 'rgba(245,230,176,0.13)';
+  ctx.fillRect(x0, y0, w, h);
+  ctx.strokeStyle = 'rgba(245,230,176,0.85)';
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(x0, y0, w, h);
+  // Bandes perforées en haut et en bas.
+  ctx.fillStyle = 'rgba(20,16,8,0.75)';
+  ctx.fillRect(x0, y0 - 6, w, 6);
+  ctx.fillRect(x0, y1, w, 6);
+  ctx.fillStyle = 'rgba(245,230,176,0.8)';
+  for (let x = x0 + 3; x < x1 - 3; x += 7) {
+    ctx.fillRect(x, y0 - 4.5, 3, 3);
+    ctx.fillRect(x, y1 + 1.5, 3, 3);
+  }
+}
+
 /** L'Infini : un voile à peine visible, qui ondule quand il arrête un coup. */
 export function drawInfinity(ctx, f, sk) {
   const cx = (sk.neck.x + sk.hip.x) / 2;

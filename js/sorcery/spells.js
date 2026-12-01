@@ -30,6 +30,7 @@ export const HITS = {
   flames: hit({ id: 'flames', damage: 3, unblockable: true, nostun: true, quiet: true, shake: 0, burn: 0.6 }),
   shrineSlash: hit({ id: 'shrine', damage: 2.2, unblockable: true, pierce: true, nostun: true, quiet: true, shake: 1 }),
   shrineCleave: hit({ id: 'shrine_cleave', damage: 7, knockback: { x: 180, y: 160 }, unblockable: true, pierce: true, hitstop: 0.05, shake: 4 }),
+  frameRush: hit({ id: 'frame_rush', damage: 5, knockback: { x: 60, y: 30 }, hitstun: 0.3, hitstop: 0.03, shake: 3 }),
   world: hit({ id: 'world_slash', damage: 80, knockback: { x: 320, y: 480 }, reaction: 'launch', unblockable: true, pierce: true, hitstop: 0.25, shake: 16 }),
 };
 
@@ -88,6 +89,7 @@ export class BlueOrb extends Spell {
     const fx = world.effects;
     if (this.t >= this.life) {
       this.removed = true;
+      world.sfx('implode', this.x);
       fx.ring(this.x, this.y, '#9fe2ff', 44);
       fx.sparks(this.x, this.y, '#5ec8ff', 16, 260);
       return;
@@ -158,6 +160,7 @@ export class RedShot extends Spell {
   #explode(world) {
     this.removed = true;
     const fx = world.effects;
+    world.sfx('explosion_red', this.x);
     fx.ring(this.x, this.y, '#ff3048', 48);
     fx.ring(this.x, this.y, '#ffffff', 24);
     fx.sparks(this.x, this.y, '#ff4d5e', 26, 520);
@@ -305,6 +308,7 @@ export class FugaArrow extends Spell {
   #explode(world) {
     this.removed = true;
     const fx = world.effects;
+    world.sfx('explosion_fire', this.x);
     fx.fire(this.x, this.y, 70);
     fx.ring(this.x, this.y, '#ffb347', 84);
     fx.ring(this.x, this.y, '#ffffff', 36);
@@ -434,6 +438,7 @@ class Domain extends Spell {
     if (this.ending) return;
     this.shattered = true;
     this.close();
+    world.sfx('glass', this.x);
     for (let i = 0; i < 10; i++) {
       const a = (i / 10) * Math.PI * 2;
       world.effects.shatter({ x: this.x + Math.cos(a) * this.radius * 0.8, y: this.y + Math.sin(a) * this.radius * 0.6 }, '#dfe8ff');
@@ -450,7 +455,7 @@ export class UnlimitedVoid extends Domain {
   effect(dt, world) {
     if (this.t < 0.3) return;
     for (const e of world.fighters) {
-      if (!e.alive || e.team === this.team || e.held || !this.contains(e)) continue;
+      if (!e.alive || e.team === this.team || e.held || e.character.heavenly || !this.contains(e)) continue;
       if (e.stunT <= 0) {
         if (BUSY.has(e.state) && !armored(e)) e.change(e.onGround ? 'idle' : 'air');
         world.effects.ring(e.skeleton.head.x, e.skeleton.head.y, '#dff6ff', 14);
@@ -492,7 +497,8 @@ export class MalevolentShrine extends Domain {
     const cleave = this.t >= this.nextCleave;
     if (cleave) this.nextCleave = this.t + 1;
     for (const e of this.foes(world)) {
-      if (!this.contains(e)) continue;
+      // Restriction céleste : sans énergie occulte, le territoire ne le « voit » pas.
+      if (e.character.heavenly || !this.contains(e)) continue;
       const c = chestOf(e);
       const result = world.strike(this.owner, e, cleave ? HITS.shrineCleave : HITS.shrineSlash, c.x, c.y);
       if (result) fx.slash(c.x + rand(-6, 6), c.y + rand(-14, 10), rand(0, Math.PI), cleave ? 50 : 30, '#ff3d6a');

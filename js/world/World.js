@@ -182,6 +182,8 @@ export class World {
     // Posé au-dessus du vide : on le décale au-dessus du sol le plus proche.
     if (!this.terrain.floorBelow(cx, y)) cx = this.terrain.nearestFloorX(cx, y);
     const f = new Fighter(character, cx, Math.min(y, this.height - 10), cx < this.width / 2 ? 1 : -1, this);
+    // Arme de naissance (Toji et sa Lance céleste inversée).
+    if (character.startWeapon) f.equip(WEAPONS[character.startWeapon], Infinity);
     this.fighters.push(f);
     this.brains.set(f, new FighterBrain(f));
     if (!this.tactics.has(character.id)) this.tactics.set(character.id, new TeamTactics(character.id));
@@ -197,6 +199,11 @@ export class World {
     const item = new Pickup(weapon, x, y, opts);
     this.items.push(item);
     return item;
+  }
+
+  /** Bruitage à la position x (joué par js/audio/Sfx.js s'il écoute le bus). */
+  sfx(name, x = this.width / 2, opts = {}) {
+    this.bus.emit('sfx', { name, x, ...opts });
   }
 
   /** Ajoute une technique en cours (orbe, projectile, territoire…). */
@@ -234,6 +241,7 @@ export class World {
       this.effects.callout('領域の押し合い', { sub: 'AFFRONTEMENT DE TERRITOIRES', big: true, color: '#ffffff' });
       this.effects.flash = Math.max(this.effects.flash, 0.5);
       this.effects.addShake(14);
+      this.sfx('domain_clash', (spell.x + other.x) / 2);
       loser.shatter(this);
     }
   }
@@ -356,6 +364,9 @@ export class World {
       fx.addShake(move.shake);
       if (move.weapon) this.#weaponImpact(attacker, move, x, y, swing);
       if (move.fx === 'cleave') this.#cleaveImpact(x, y);
+      // Naoya : la victime qui ne suit pas ses 24 images/s reste figée dans une image.
+      const frames = attacker.character?.cursed?.frames;
+      if (melee && result === 'hit' && frames && Math.random() < frames) target.freezeFrame(0.9);
       if (move.blackFlash) this.#blackFlash(attacker, x, y);
     }
     this.bus.emit('hit', { attacker, target, move, result });
@@ -415,6 +426,7 @@ export class World {
     const x = attacker.skeleton.wTip?.x ?? attacker.x + attacker.facing * 30;
     const y = attacker.y;
     fx.shock(x, y, WEAPONS[move.weapon]?.trail ?? '#ffffff', s.radius);
+    this.sfx('shock', x);
     fx.debris(x, y, 14, '#9a8a78', 320);
     fx.dust(x, y, 14, 0, 1.6);
     fx.addShake(move.shake);
@@ -489,6 +501,7 @@ export class World {
       const y = Math.min(Math.max(f.y - 20, 4), this.height - 4);
       const len = Math.hypot(f.vx, f.vy) || 1;
       this.effects.ringOut(x, y, f.team.color, f.vx / len, f.vy / len);
+      this.sfx('ringout', x);
       f.health = 0;
       f.die();
       this.#notifyKO(f, f.lastHitBy);
@@ -508,7 +521,7 @@ export class World {
     if (this.itemTimer > 0) return;
     this.itemTimer = rand(CONFIG.items.dropInterval[0], CONFIG.items.dropInterval[1]);
     if (this.availableItems().length >= CONFIG.items.maxAuto) return;
-    const ids = Object.keys(WEAPONS);
+    const ids = Object.keys(WEAPONS).filter((id) => !WEAPONS[id].hidden);
     const spot = this.terrain.randomSpot(this.width * 0.1, this.width * 0.9);
     this.spawnItem(ids[Math.floor(Math.random() * ids.length)], spot.x, -20, { spin: rand(-6, 6) });
   }

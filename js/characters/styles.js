@@ -26,7 +26,17 @@ export const STANCES = {
   sukuna: {
     poses: { guard: 'sukuna_guard', block: 'sukuna_block' },
     clips: { idle: 'idle_sukuna', victory: 'victory_sukuna' },
-    fidgets: ['fidget_neck', 'fidget_shoulders'],
+    fidgets: ['fidget_neck', 'taunt_beckon'],
+  },
+  naoya: {
+    poses: { guard: 'naoya_guard', block: 'naoya_block' },
+    clips: { idle: 'idle_naoya', victory: 'victory_naoya' },
+    fidgets: ['fidget_neck', 'fidget_stretch'],
+  },
+  toji: {
+    poses: { guard: 'toji_guard', block: 'toji_block' },
+    clips: { idle: 'idle_toji', victory: 'victory_toji' },
+    fidgets: ['fidget_shoulders', 'fidget_neck'],
   },
 };
 
@@ -35,6 +45,7 @@ export const LOCOMOTION = {
   sprinter: { clips: { walk: 'walk', run: 'run_sprint' } },
   ninja: { clips: { walk: 'walk_low', run: 'run_ninja' } },
   jogger: { clips: { walk: 'walk', run: 'run_jog' } },
+  sukuna: { clips: { walk: 'walk_sukuna', run: 'run_sukuna' } },
 };
 
 /** Coups disponibles et enchaînements préférés. */
@@ -75,16 +86,27 @@ export const MOVESETS = {
       { moves: ['knee', 'jab', 'gojo_flick'], weight: 1.5 },
     ],
   },
-  // Sukuna : brutal, poings et genoux, Découpage au contact.
+  // Sukuna : revers de griffe, coude, talon qui s'abat, Découpage au contact.
   sukuna: {
-    ground: ['jab', 'cross', 'hook', 'roundhouse', 'knee', 'cleave'],
+    ground: ['sukuna_backhand', 'sukuna_elbow', 'sukuna_heel', 'roundhouse', 'knee', 'cleave'],
     air: ['dive_punch'],
     grab: 'grab',
     throws: ['slam', 'toss', 'suplex'],
     combos: [
-      { moves: ['jab', 'cross', 'cleave'], weight: 3 },
-      { moves: ['hook', 'roundhouse'], weight: 2 },
-      { moves: ['jab', 'jab', 'knee', 'cleave'], weight: 1.5 },
+      { moves: ['sukuna_backhand', 'sukuna_backhand', 'cleave'], weight: 3 },
+      { moves: ['sukuna_elbow', 'knee', 'sukuna_heel'], weight: 2 },
+      { moves: ['sukuna_backhand', 'roundhouse'], weight: 1.5 },
+    ],
+  },
+  // Naoya : tout en vitesse, paumes et coups de pied.
+  naoya: {
+    ground: ['naoya_slap', 'palm', 'jab', 'front_kick', 'roundhouse', 'knee'],
+    air: ['flying_kick'],
+    grab: 'grab',
+    throws: ['toss', 'suplex'],
+    combos: [
+      { moves: ['naoya_slap', 'palm', 'roundhouse'], weight: 3 },
+      { moves: ['jab', 'front_kick', 'knee'], weight: 2 },
     ],
   },
 };

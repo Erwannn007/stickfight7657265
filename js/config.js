@@ -26,7 +26,7 @@ export const CONFIG = Object.freeze({
 
   rules: {
     /** Personnages proposés dans la barre du bas (ids de js/characters/roster.js). */
-    roster: ['red', 'blue', 'gojo', 'sukuna'],
+    roster: ['red', 'blue', 'gojo', 'sukuna', 'naoya', 'toji'],
     /** Nombre max d'exemplaires posables par personnage (aucune limite). */
     maxPerTeam: Infinity,
     /** Combattants ajoutés à chaque équipe par le bouton « +5 ». */

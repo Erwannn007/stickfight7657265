@@ -2,7 +2,7 @@
 import { JOINTS } from '../entities/skeleton.js';
 import { drawWeapon, drawSlashTrail } from './drawWeapon.js';
 import { drawCostume } from './drawCostume.js';
-import { drawCasting, drawStun, drawInfinity } from './drawSorcery.js';
+import { drawCasting, drawStun, drawInfinity, drawFilmFrame } from './drawSorcery.js';
 
 const J = Object.fromEntries(JOINTS.map((k, i) => [k, i * 2]));
 
@@ -115,7 +115,8 @@ export function drawFighter(ctx, f, { terrain, showBars }, sk = f.skeleton) {
   if (f.alive) {
     if (f.infinityUp) drawInfinity(ctx, f, sk);
     if (f.casting) drawCasting(ctx, f, sk);
-    if (f.stunT > 0) drawStun(ctx, f, sk);
+    if (f.frameT > 0) drawFilmFrame(ctx, f, sk);
+    else if (f.stunT > 0) drawStun(ctx, f, sk);
   }
   if (f.weapon && sk.wTip) {
     drawSlashTrail(ctx, f.slashTrail, f.weapon.trail);

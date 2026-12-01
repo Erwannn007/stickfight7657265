@@ -94,6 +94,10 @@ export class Fighter {
     this.adapt = 0;
     this.adapted = false;
     this.wheelAngle = 0;
+    // Naoya : une victime qui ne suit pas les 24 images/s reste figée dans une image.
+    this.frameT = 0;
+    this.frameImmune = 0;
+    this.speedT = 0; // Naoya : accéléré après une Projection
 
     this.input = {
       move: 0, run: false, face: 0, jump: false, attack: null, block: false, dash: false,
@@ -212,7 +216,7 @@ export class Fighter {
   }
 
   /** Facteur de vitesse dû à la fatigue (déplacements, coups). */
-  get vigor() { return this.tired ? EN.tiredSpeed : 1; }
+  get vigor() { return (this.tired ? EN.tiredSpeed : 1) * (this.speedT > 0 ? 1.35 : 1); }
 
   tryAttack(id, chain = false) {
     const move = MOVES[id];
@@ -243,6 +247,7 @@ export class Fighter {
     this.vy = -this.stats.jumpPower * 0.85 * (this.tired ? EN.tiredJump : 1);
     this.vx += this.input.move * 60;
     this.flipT = 0.0001;
+    this.world.sfx('jump', this.x);
     this.anim.play('jump_rise', { restart: true });
     this.fx.ring(this.x, this.y + 2, 'rgba(255,255,255,0.8)', 14);
     this.fx.dust(this.x, this.y, 4, 0, 0.7);
@@ -293,15 +298,43 @@ export class Fighter {
     this.adapt++;
     const head = this.skeleton.head;
     this.fx.ring(head.x, head.y - 16, '#f0dfa0', 12);
-    if (this.adapt < 8) return;
+    if (this.adapt < 8) return this.world.sfx('wheel', this.x);
+    this.world.sfx('adapted', this.x);
     this.adapted = true;
     this.fx.ring(head.x, head.y - 16, '#ffffff', 36);
     this.fx.flash = Math.max(this.fx.flash, 0.2);
     this.fx.callout('適応', { sub: 'ADAPTATION : L’INFINI NE L’ARRÊTE PLUS', x: this.x, y: head.y - 30, color: '#f0dfa0', life: 1.8, key: this.id });
   }
 
-  /** Éclair noir : rarement, un coup à mains nues parfaitement synchronisé, bien plus puissant. */
-  empower(move) {
+  /**
+   * Figé dans une image (Projection de Naoya) : plus rien ne bouge pendant `time`.
+   * Ensuite, un temps d'immunité évite de rester bloqué indéfiniment.
+   */
+  freezeFrame(time) {
+    if (!this.alive || this.frameImmune > 0 || this.infinityUp || this.held) return false;
+    this.frameT = time;
+    this.frameImmune = time + 2.5;
+    this.stunT = Math.max(this.stunT, time);
+    this.fx.ring(this.skeleton.head.x, this.skeleton.head.y, '#f5e6b0', 16);
+    this.world.sfx('freeze', this.x);
+    return true;
+  }
+
+  /**
+   * Éclair noir : rarement, un coup à mains nues parfaitement synchronisé, bien plus puissant.
+   * Naoya : frapper une cible figée brise l'image (coup renforcé).
+   */
+  empower(move, target = null) {
+    if (target?.frameT > 0 && this.character.cursed?.frames && !move.grab) {
+      return {
+        ...move,
+        damage: move.damage * 1.8,
+        knockback: { x: move.knockback.x * 1.5 + 120, y: move.knockback.y * 1.3 + 160 },
+        reaction: 'launch',
+        hitstop: Math.max(move.hitstop, 0.12),
+        shake: 8,
+      };
+    }
     const chance = this.character.cursed?.blackFlash ?? 0;
     if (!chance || move.weapon || move.grab || Math.random() >= chance) return move;
     return {
@@ -322,6 +355,7 @@ export class Fighter {
     this.weapon = weapon;
     this.weaponUses = uses;
     this.anim.setCharacter(armedCharacter(this.character, weapon));
+    this.world.sfx('pickup', this.x);
     this.fx.sparks(this.skeleton.handF.x, this.skeleton.handF.y, weapon.trail, 8, 120);
   }
 
@@ -355,6 +389,7 @@ export class Fighter {
     if (!this.weapon || --this.weaponUses > 0) return;
     const sk = this.skeleton;
     this.fx.shatter(sk.wTip ?? sk.handF, this.weapon.colors.blade);
+    this.world.sfx('break', this.x);
     this.unequip();
   }
 
@@ -405,6 +440,12 @@ export class Fighter {
     this.health = Math.max(0, this.health - damage);
     this.flash = 0.1;
     if (move.burn) this.burnT = Math.max(this.burnT, move.burn);
+    // Un vrai coup brise l'image dans laquelle on était figé.
+    if (this.frameT > 0 && !move.nostun) {
+      this.frameT = 0;
+      this.stunT = 0;
+      this.fx.shatter(this.skeleton.hip, '#f5e6b0');
+    }
     // Entailles continues (territoire) : la vie fond, mais on reste maître de ses gestes.
     // Une incantation « blindée » (territoire, Tranchant du monde) va aussi à son terme.
     const armored = this.state === 'cast' && this.casting?.tech.armor;
@@ -457,6 +498,7 @@ export class Fighter {
     this.vy = -760;
     this.onGround = false;
     this.fx.fire(this.x, this.y - 10, 26);
+    this.world.sfx('sizzle', this.x);
     this.fx.addShake(5);
     if (this.health <= 0) { this.die(); return 'ko'; }
     this.change('launched', { spinRate: rand(-8, 8), force: 1.5 });
@@ -565,6 +607,13 @@ export class Fighter {
       this.#recordTrail(dt, false);
       return;
     }
+    // Figé dans une image : rien ne bouge, pas même l'animation.
+    if (this.frameT > 0) {
+      this.frameT -= dt;
+      this.stunT = Math.max(0, this.stunT - dt);
+      this.frameImmune -= dt;
+      return;
+    }
     // Hitstop : tout est figé un court instant à l'impact.
     if (this.hitstop > 0) {
       this.hitstop -= dt;
@@ -576,6 +625,8 @@ export class Fighter {
     this.dropTimer -= dt;
     this.clock += dt;
     this.stunT = Math.max(0, this.stunT - dt);
+    this.frameImmune -= dt;
+    this.speedT -= dt;
     this.eyesT = Math.max(0, this.eyesT - dt);
     this.infinityT = Math.max(0, this.infinityT - dt);
     if (this.adapt) this.wheelAngle += ((this.adapt * Math.PI) / 4 - this.wheelAngle) * Math.min(1, dt * 6);

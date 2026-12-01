@@ -11,8 +11,9 @@ import { PointerInput } from './input/PointerInput.js';
 import { DragController } from './input/DragController.js';
 import { Hud } from './ui/Hud.js';
 import { MAPS, DEFAULT_MAP } from './maps/index.js';
+import { Sfx } from './audio/Sfx.js';
 
-const STORAGE = { map: 'stickfight.map', mapSize: 'stickfight.mapSize', autoItems: 'stickfight.autoItems' };
+const STORAGE = { map: 'stickfight.map', mapSize: 'stickfight.mapSize', autoItems: 'stickfight.autoItems', muted: 'stickfight.muted' };
 
 function readSafeArea() {
   const style = getComputedStyle(document.documentElement);
@@ -37,6 +38,7 @@ export class Game {
     this.world = new World(this.bus, MAPS[savedMap] ? savedMap : DEFAULT_MAP, size);
     this.world.autoItems = load(STORAGE.autoItems, '1') === '1';
     this.renderer = new Renderer(canvas);
+    this.#setupSound();
     this.drag = new DragController(this.world);
     this.selection = null; // { kind: 'fighter' | 'item', id }
 
@@ -79,6 +81,24 @@ export class Game {
 
   start() {
     this.loop.start();
+  }
+
+  /** Bruitages : débloqués au premier toucher (exigence d'iOS), bouton pour couper. */
+  #setupSound() {
+    const sfx = (this.sfx = new Sfx());
+    sfx.attach(this.bus);
+    sfx.pan = (x) => this.renderer.panOf(x);
+    const unlock = () => sfx.unlock();
+    for (const type of ['pointerdown', 'touchend', 'keydown']) document.addEventListener(type, unlock, { passive: true });
+    const btn = document.getElementById('btn-sound');
+    const show = () => { btn.textContent = sfx.muted ? '🔇' : '🔊'; };
+    sfx.setMuted(load(STORAGE.muted, '0') === '1');
+    show();
+    btn.addEventListener('click', () => {
+      sfx.setMuted(!sfx.muted);
+      save(STORAGE.muted, sfx.muted ? '1' : '0');
+      show();
+    });
   }
 
   resize() {

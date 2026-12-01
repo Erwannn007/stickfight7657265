@@ -273,4 +273,65 @@ defineWeapon({
   combos: [['slash', 'slash', 'iai']],
 });
 
+// ---- Lance céleste inversée (Toji) : courte lame qui annule les techniques --------
+// Ses coups traversent l'Infini (pierce). Réservée à Toji : absente du sélecteur
+// et de la pluie d'armes, incassable, jamais lâchée.
+defineWeapon({
+  id: 'isoh', name: 'Lance céleste inversée', kind: 'isoh', hidden: true,
+  length: 30, grip: 6, weight: 1.1, durability: Infinity, throwDamage: 18, dropChance: 0,
+  colors: { blade: '#dfe3ec', handle: '#2b2233', accent: '#8f7bd6' },
+  trail: '#c4b5fd',
+  follow: { wpn: [16, 0.75] },
+  guard: { lean: 0.28, aFu: 0.45, aFf: 1.2, wpn: 0.45, aBu: 0.9, aBf: 1.9, lFt: 0.7, lFs: -0.08, lBt: -0.55, lBs: -0.9 },
+  moves: [
+    {
+      id: 'stab', pierce: true, duration: 0.24, active: [0.32, 0.56], cancel: 0.48, range: [0, 60],
+      damage: 8, knockback: { x: 240, y: 50 }, hitstop: 0.05, shake: 3, weight: 3,
+      lunge: { at: 0.24, speed: 260 },
+      keys: [
+        [0, G],
+        [0.24, { lean: -0.05, x: -3, aFu: 0.25, aFf: 1.0, wpn: 0.5, aBu: 1.2, aBf: 1.7, lBt: -0.5, lBs: -0.85 }, null, 'inout'],
+        [0.42, { lean: 0.5, x: 8, aFu: 1.57, aFf: 1.57, wpn: 0, aBu: -1.2, aBf: -0.9, lFt: 0.95, lFs: 0.1, lBt: -0.85, lBs: -0.35 }, null, 'in'],
+        [0.6, { lean: 0.48, x: 8, aFu: 1.55, aFf: 1.57, wpn: 0, aBu: -1.25, aBf: -0.95, lFt: 0.95, lFs: 0.1, lBt: -0.85, lBs: -0.35 }, null, 'out'],
+        [1, G, null, 'inout'],
+      ],
+    },
+    {
+      id: 'rend', pierce: true, multi: true, duration: 0.34, active: [0.34, 0.58], cancel: 0.6, range: [0, 58],
+      damage: 11, knockback: { x: 340, y: 220 }, reaction: 'launch', hitstop: 0.09, shake: 6, weight: 2,
+      lunge: { at: 0.3, speed: 220 },
+      keys: [
+        [0, G],
+        [0.22, { lean: -0.1, aFu: 2.5, aFf: 3.0, wpn: 0.9, aBu: 1.2, aBf: 1.7 }, null, 'inout'],
+        [0.44, { lean: 0.5, x: 5, aFu: 0.9, aFf: 0.4, wpn: 0.8, aBu: -1.0, aBf: -0.5, lFt: 0.8, lBt: -0.65, lBs: -0.5 }, null, 'in'],
+        [0.6, { lean: 0.55, x: 5, aFu: 0.25, aFf: -0.2, wpn: 0.75, aBu: -1.2, aBf: -0.7, lFt: 0.8, lBt: -0.65, lBs: -0.5 }, null, 'out'],
+        [1, G, null, 'inout'],
+      ],
+    },
+    {
+      // Bond éclair : il traverse la distance d'un coup.
+      id: 'lunge', pierce: true, multi: true, iai: true, duration: 0.46, active: [0.28, 0.52], cancel: 0.8, range: [24, 120],
+      damage: 8, knockback: { x: 280, y: 110 }, hitstop: 0.1, shake: 6, weight: 0.4,
+      lunge: { at: 0.2, speed: 680 },
+      keys: [
+        [0, G],
+        [0.18, { lean: 0.6, x: -2, lift: -3, aFu: -0.2, aFf: 0.4, wpn: 1.1, aBu: 0.6, aBf: 1.0, lFt: 1.05, lFs: -0.35, lBt: -0.7, lBs: -1.2 }, null, 'inout'],
+        [0.36, { lean: 0.45, x: 9, aFu: 1.6, aFf: 1.55, wpn: 0, aBu: -1.4, aBf: -1.0, lFt: 0.95, lFs: 0.05, lBt: -0.85, lBs: -0.4 }, null, 'in'],
+        [0.6, { lean: 0.4, x: 9, aFu: 1.6, aFf: 1.55, wpn: 0, aBu: -1.45, aBf: -1.05, lFt: 0.95, lFs: 0.05, lBt: -0.85, lBs: -0.4 }, null, 'out'],
+        [1, G, null, 'inout'],
+      ],
+    },
+  ],
+  air: {
+    id: 'air_stab', pierce: true, duration: 0.36, active: [0.2, 0.75], cancel: 1, range: [0, 60],
+    damage: 11, knockback: { x: 280, y: 160 }, hitstop: 0.06, shake: 4,
+    keys: [
+      [0, { anchor: 1, aFu: 2.4, aFf: 2.9, wpn: 0.6, aBu: 1.0, aBf: 1.6 }],
+      [0.3, { anchor: 1, lean: 0.5, aFu: 1.2, aFf: 1.0, wpn: 0.1, aBu: -1.1, aBf: -0.6 }],
+      [1, { anchor: 1, lean: 0.5, aFu: 1.15, aFf: 0.95, wpn: 0.1, aBu: -1.1, aBf: -0.6 }],
+    ],
+  },
+  combos: [['stab', 'stab', 'rend'], ['stab', 'lunge'], ['rend', 'stab', 'stab']],
+});
+
 export { WEAPONS } from './registry.js';

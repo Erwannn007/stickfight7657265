@@ -77,12 +77,13 @@ export function resolveCombat(fighters, onHit, { onClash, onShock } = {}) {
       atk.shocked = true;
       onShock?.(attacker, move);
     }
-    if (atk.hasHit || !attacker.isAttackActive) continue;
+    // `multi` : le coup traverse et touche tous ceux qu'il croise (une fois chacun).
+    if ((atk.hasHit && !move.multi) || !attacker.isAttackActive) continue;
 
     const { root, point } = strikeSegment(attacker);
     if (!root || !point) continue;
     for (const target of fighters) {
-      if (target === attacker || target.team === attacker.team || target.held) continue;
+      if (target === attacker || target.team === attacker.team || target.held || atk.struck?.has(target)) continue;
       if (!target.alive || target.invuln) continue;
       if (!hitTest(root, point, move.hitRadius, target.skeleton)) continue;
 
@@ -101,15 +102,16 @@ export function resolveCombat(fighters, onHit, { onClash, onShock } = {}) {
         break;
       }
 
-      const used = attacker.empower(move);
+      const used = attacker.empower(move, target);
       const result = target.receiveHit(attacker, used);
       if (!result) continue;
       atk.hasHit = true;
+      if (move.multi) (atk.struck ??= new Set()).add(target);
       attacker.hitstop = result === 'ko' ? used.hitstop * 2 : used.hitstop;
       const prevTip = attacker.prevSkeleton[move.striker] ?? point;
       onHit({ attacker, target, move: used, result, x: point.x, y: point.y, swing: { x: point.x - prevTip.x, y: point.y - prevTip.y }, melee: true });
       if (move.weapon && result !== 'block' && result !== 'infinity') attacker.wearWeapon();
-      break;
+      if (!move.multi) break;
     }
   }
 }

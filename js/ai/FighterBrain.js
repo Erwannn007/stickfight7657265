@@ -519,9 +519,12 @@ export class FighterBrain {
     const ctx = { f, target, dist, dy: target.y - f.y, world, enemies };
     // Un ennemi en état de frapper juste à côté : pas le moment d'incanter longuement.
     const pressed = enemies.some((e) => Math.abs(e.x - f.x) < 75 && Math.abs(e.y - f.y) < 40 && e.stunT <= 0 && !e.invuln && e.actionable);
-    const shielded = f.infinityUp;
+    // Face à la Lance céleste inversée (Toji), l'Infini ne protège de rien :
+    // inutile de garder de l'énergie pour lui, et pas question d'incanter au contact.
+    const pierced = !!target.character.heavenly;
+    const shielded = f.infinityUp && !pierced;
     // L'Infini puise dans la même réserve : on en garde sous le pied.
-    const reserve = f.character.cursed?.infinity ? 22 : 0;
+    const reserve = f.character.cursed?.infinity && !pierced ? 22 : 0;
     const start = Math.floor(Math.random() * list.length);
     for (let k = 0; k < list.length; k++) {
       const id = list[(start + k) % list.length];
@@ -548,7 +551,7 @@ export class FighterBrain {
   #domainResponse(world) {
     const { f } = this;
     const dom = world.enemyDomainAt(f);
-    if (!dom || !f.onGround) return false;
+    if (!dom || !f.onGround || f.character.heavenly) return false;
     const i = f.input;
     const own = f.character.techniques?.find((id) => TECHNIQUES[id].domain);
     if (own && f.canCast(own) && Math.random() < 0.5) {

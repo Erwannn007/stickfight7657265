@@ -3,7 +3,9 @@
  *  - Gojo : cheveux blancs en épis, bandeau noir sur les yeux (retiré pour ses
  *    grandes techniques : les Six Yeux brillent) ;
  *  - Sukuna : cheveux roses en épis, quatre yeux rouges, marques noires sur le
- *    visage et aux poignets, roue de Mahoraga quand il s'adapte à l'Infini.
+ *    visage et aux poignets, roue de Mahoraga quand il s'adapte à l'Infini ;
+ *  - Naoya : cheveux blonds plaqués en arrière, racines sombres, boucles d'oreilles ;
+ *  - Toji : cheveux noirs courts, cicatrice au coin des lèvres.
  *
  * Tout est placé dans le repère de la tête (haut = du cou vers la tête, avant =
  * sens du regard) : les détails suivent les vrilles, les chutes et le ragdoll.
@@ -200,7 +202,54 @@ function sukuna(ctx, sk, F, { alive, adapt, wheel, adapted, lineWidth }) {
   if (adapt > 0 && alive) mahoragaWheel(ctx, F, wheel, adapted);
 }
 
-const COSTUMES = { gojo, sukuna };
+// ---- Naoya ----------------------------------------------------------------------------
+
+// Plaqués en arrière : toutes les mèches partent vers la nuque.
+const NAOYA_HAIR = [[-108, 0.34, 14], [-86, 0.44, 14], [-62, 0.44, 14], [-38, 0.36, 14], [-14, 0.26, 14], [10, 0.16, 13]];
+
+function naoya(ctx, sk, F, { alive }) {
+  drawSpikes(ctx, F, NAOYA_HAIR, 30, alive ? '#f3d36b' : '#9a8a5a', '#a8862a');
+  // Racines sombres sur le devant du crâne.
+  ctx.strokeStyle = alive ? '#5a4318' : '#3a3020';
+  ctx.lineWidth = F.r * 0.22;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let deg = -20; deg <= 30; deg += 10) {
+    const p = polar(F, deg, F.r * 0.95);
+    if (deg === -20) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
+  }
+  ctx.stroke();
+  // Boucles d'oreilles.
+  ctx.fillStyle = '#ffd54a';
+  for (const [a, b] of [[-0.1, -0.55], [0.02, -0.72]]) {
+    const p = at(F, a, b);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, F.r * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Regard plissé, méprisant.
+  ctx.strokeStyle = '#2a1d0a';
+  ctx.lineWidth = F.r * 0.12;
+  line(ctx, at(F, 0.38, 0.12), at(F, 0.8, 0.06));
+}
+
+// ---- Toji --------------------------------------------------------------------------------
+
+const TOJI_HAIR = [[-112, 0.3, 16], [-86, 0.36, 15], [-60, 0.38, 15], [-34, 0.36, 14], [-8, 0.3, 14], [18, 0.24, 13], [42, 0.16, 12]];
+
+function toji(ctx, sk, F, { alive }) {
+  drawSpikes(ctx, F, TOJI_HAIR, 8, alive ? '#15161c' : '#2a2c34', '#000000');
+  // La cicatrice au coin des lèvres.
+  ctx.strokeStyle = '#f2d6cc';
+  ctx.lineWidth = F.r * 0.13;
+  ctx.lineCap = 'round';
+  line(ctx, at(F, 0.62, -0.62), at(F, 0.92, -0.32));
+  // Regard de prédateur.
+  if (alive) glowEye(ctx, at(F, 0.55, 0.1), F.r * 0.1, 'rgba(120,230,150,0.3)', '#1d3b26');
+}
+
+const COSTUMES = { gojo, sukuna, naoya, toji };
 
 /**
  * @param opts { eyes, alive, adapt, wheel, adapted } — état du combattant

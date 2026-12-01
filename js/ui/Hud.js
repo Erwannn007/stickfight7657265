@@ -144,7 +144,7 @@ export class Hud {
   }
 
   #openItems() {
-    const cards = Object.values(WEAPONS).map((w) => this.#card({
+    const cards = Object.values(WEAPONS).filter((w) => !w.hidden).map((w) => this.#card({
       title: w.name,
       subtitle: `${w.durability} coups`,
       draw: (c) => weaponIcon(c, w, 64),

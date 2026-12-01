@@ -4,7 +4,7 @@ Bac à sable 2D de combat de stickmen, jouable en mode paysage et installable su
 
 ## Jouer
 
-1. Choisis un stickman dans une case en bas : Rouge (boxeur), Bleu (ninja), **Gojo** ou **Sukuna**. Chaque personnage est une équipe.
+1. Choisis un stickman dans une case en bas : Rouge (boxeur), Bleu (ninja), **Gojo**, **Sukuna**, **Naoya** ou **Toji**. Chaque personnage est une équipe.
 2. Touche le décor pour le poser (sans limite), ou appuie sur **+5** pour ajouter 5 combattants à chaque équipe présente (Rouge contre Bleu si le terrain est vide).
 3. Appuie sur **FIGHT**.
 
@@ -138,7 +138,7 @@ Deux exorcistes, chacun vaut environ trois stickmen normaux. En plus de la vie e
 - **Technique inverse** : il se soigne quand il est à l'abri.
 - Coups : arts martiaux rapides et la **pichenette** qui envoie valser.
 
-**Ryomen Sukuna** — cheveux roses en épis, quatre yeux rouges, marques noires sur le visage et aux poignets.
+**Ryomen Sukuna** — cheveux roses en épis, quatre yeux rouges, marques noires sur le visage et aux poignets. Garde de prédateur (main avant ouverte comme une griffe, menton haut, tête qui se penche avec mépris), démarche nonchalante, course très penchée bras traînant en arrière ; coups propres : revers de griffe, coup de coude, coup de talon qui s'abat.
 - **Démantèlement** 解 : trois entailles invisibles projetées au loin, qui traversent les rangs.
 - **Découpage** 捌 (coup) : la coupe s'ajuste à la résistance de la cible (une part de sa vie maximale s'ajoute aux dégâts).
 - **Fûga** 開 : arc et flèche de feu ; l'explosion laisse des flammes au sol.
@@ -147,9 +147,27 @@ Deux exorcistes, chacun vaut environ trois stickmen normaux. En plus de la vie e
 - **Adaptation (roue de Mahoraga)** : chaque coup de Sukuna arrêté par l'Infini fait tourner d'un cran la roue au-dessus de sa tête ; au huitième, il s'est adapté et tous ses coups traversent l'Infini.
 - **Technique inverse** : il se soigne lui aussi.
 
-Pour les deux : **éclair noir** 黒閃 (un coup à mains nues parfaitement synchronisé, rare, 2,5× plus fort, éclairs noirs) ; deux territoires qui se chevauchent s'affrontent, celui dont le lanceur a le plus d'énergie occulte (et un peu de chance) brise l'autre. Les territoires et le Tranchant du monde ne s'interrompent pas ; les autres incantations, si (un coup reçu, et l'énergie est perdue). Ils ne ramassent jamais d'arme.
+**Naoya Zen'in** — cheveux blonds plaqués en arrière, racines sombres, boucles d'oreilles ; accroupi, prêt à bondir.
+- **Projection** (24 images par seconde) : il saute d'image en image jusque dans le dos de sa cible (une silhouette par image, intouchable entre deux), frappe aussitôt, puis reste accéléré quelques secondes.
+- **Figé dans une image** : ses coups peuvent figer la victime dans un photogramme de pellicule (elle ne bouge plus du tout) ; le coup suivant brise l'image et frappe bien plus fort.
+- **Rafale d'images** 投射呪法 : cinq allers-retours à travers sa cible et tous ceux qui sont sur le trajet, puis la cible reste figée.
+- Rien contre l'Infini : Gojo est son pire adversaire.
 
-L'IA choisit ses techniques selon la situation (foule autour de la cible, distance, Infini adverse, sa propre réserve), évite d'incanter longuement quand un ennemi est au contact, fuit le Reliquaire ou y répond par son propre territoire, et esquive les projectiles. Équilibrage mesuré en duels automatiques (500 duels) : Gojo gagne ≈ 56 % contre Sukuna — « le plus fort », de peu.
+**Toji Fushiguro (Zen'in)** — cheveux noirs courts, cicatrice au coin des lèvres, garde basse de chasseur.
+- **Restriction céleste** : aucune énergie occulte, donc aucune technique, mais un corps surhumain (vitesse, force, coups plus rapides) ; les territoires ne le « voient » pas (ni figé par la Sphère, ni découpé par le Reliquaire).
+- **Lance céleste inversée** : il l'a dès qu'il apparaît, ne la lâche jamais, elle ne casse pas ; ses coups traversent l'Infini. Estoc, entaille et bond éclair qui touchent tous ceux qu'ils traversent. Le tueur de sorciers : il bat Gojo bien plus souvent que l'inverse.
+
+Pour Gojo et Sukuna : **éclair noir** 黒閃 (un coup à mains nues parfaitement synchronisé, rare, 2,5× plus fort, éclairs noirs) ; deux territoires qui se chevauchent s'affrontent, celui dont le lanceur a le plus d'énergie occulte (et un peu de chance) brise l'autre. Les territoires et le Tranchant du monde ne s'interrompent pas ; les autres incantations, si (un coup reçu, et l'énergie est perdue). Ils ne ramassent jamais d'arme.
+
+L'IA choisit ses techniques selon la situation (foule autour de la cible, distance, Infini adverse, sa propre réserve), évite d'incanter longuement quand un ennemi est au contact, fuit le Reliquaire ou y répond par son propre territoire, et esquive les projectiles.
+
+Équilibrage mesuré en duels automatiques (50 duels par affiche) : Gojo = Sukuna (50/50) ; Sukuna ≥ Toji (52 %) et > Naoya (58 %) ; Toji > Naoya (60 %) ; Toji bat Gojo (~85 %, sa lance traverse l'Infini) ; Gojo écrase Naoya (l'Infini arrête tout). Contre une foule : Sukuna bat 3 stickmen normaux 2 fois sur 3, Gojo et Toji en battent 2, Naoya est le plus faible des quatre.
+
+## Sons
+
+Tous les bruitages sont **synthétisés** en direct (Web Audio, `js/audio/Sfx.js`) : aucun fichier, ça marche hors-ligne. Coups (poing, lame, garde, garde brisée, lames qui s'entrechoquent), sauts, réceptions, chutes, éjections, lave ; et pour les exorcistes : tintement de l'Infini, éclair noir, aspiration du Bleu, détonation du Rouge, grondement du Violet, gong des territoires (étoilé pour la Sphère, grinçant pour le Reliquaire), entailles, flèche et explosion de Fûga, Tranchant du monde, cliquetis de la roue de Mahoraga, déclics d'obturateur de la Projection de Naoya. Le son suit la position à l'écran (gauche/droite). Bouton 🔊 en haut à droite pour couper (mémorisé). Sur iPhone, le son démarre au premier toucher.
+
+Un nouveau son = une recette dans `RECIPES` (oscillateurs + bruit filtré), déclenchée par `world.sfx('nom', x)` depuis la simulation.
 
 ## Combat
 
@@ -226,6 +244,7 @@ Ouvre `viewer.html` (en local : `http://localhost:8000/viewer.html`). Il permet 
 | Un nouveau comportement | un état dans `entities/states.js` |
 | Taille des équipes | `CONFIG.rules.maxPerTeam` (sans limite par défaut) ; `fillCount` pour le bouton +5 |
 | Une nouvelle technique occulte | un `defineTechnique({...})` dans `js/sorcery/techniques.js` (+ son effet dans `spells.js` et son dessin dans `render/drawSorcery.js`), puis son id dans `techniques` du personnage |
+| Une arme de naissance | `startWeapon` dans la définition du personnage ; `hidden: true` sur l'arme pour la retirer du sélecteur et de la pluie d'armes |
 | Un nouveau look de personnage | une fonction dans `render/drawCostume.js`, puis `costume` dans sa définition |
 | Une nouvelle carte | un fichier dans `js/maps/` + une ligne dans `js/maps/index.js` |
 | Une nouvelle arme | un `defineWeapon({...})` dans `js/items/weapons.js` |
