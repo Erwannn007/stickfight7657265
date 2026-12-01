@@ -11,6 +11,7 @@ import { compileClip, sample } from '../anim/Animator.js';
 import { createPose } from '../anim/pose.js';
 import { computeSkeleton } from '../entities/skeleton.js';
 import { drawSkeleton } from '../render/drawFighter.js';
+import { drawCostume } from '../render/drawCostume.js';
 import { drawWeapon } from '../render/drawWeapon.js';
 import { HandIK } from '../anim/HandIK.js';
 
@@ -64,7 +65,8 @@ function render() {
         grip.weight = 1;
         grip.apply(sk, 0, weapon, true, ch.body);
       }
-      drawSkeleton(ctx, sk, ch.color, ch.dark, ch.body.lineWidth);
+      drawSkeleton(ctx, sk, ch.bodyColor, ch.dark, ch.body.lineWidth);
+      drawCostume(ctx, sk, ch, 1);
       if (weapon) drawWeapon(ctx, weapon, sk.wBase, sk.wTip, 1);
       ctx.fillStyle = '#6b7590';
       ctx.font = '8px system-ui';

@@ -12,7 +12,7 @@ import { DragController } from './input/DragController.js';
 import { Hud } from './ui/Hud.js';
 import { MAPS, DEFAULT_MAP } from './maps/index.js';
 
-const STORAGE = { map: 'stickfight.map', autoItems: 'stickfight.autoItems' };
+const STORAGE = { map: 'stickfight.map', mapSize: 'stickfight.mapSize', autoItems: 'stickfight.autoItems' };
 
 function readSafeArea() {
   const style = getComputedStyle(document.documentElement);
@@ -32,7 +32,9 @@ export class Game {
   constructor(canvas) {
     this.bus = new EventBus();
     const savedMap = load(STORAGE.map, DEFAULT_MAP);
-    this.world = new World(this.bus, MAPS[savedMap] ? savedMap : DEFAULT_MAP);
+    const savedSize = load(STORAGE.mapSize, CONFIG.maps.defaultSize);
+    const size = CONFIG.maps.sizes.some((sz) => sz.id === savedSize) ? savedSize : CONFIG.maps.defaultSize;
+    this.world = new World(this.bus, MAPS[savedMap] ? savedMap : DEFAULT_MAP, size);
     this.world.autoItems = load(STORAGE.autoItems, '1') === '1';
     this.renderer = new Renderer(canvas);
     this.drag = new DragController(this.world);
@@ -41,7 +43,7 @@ export class Game {
     this.hud = new Hud({
       onSelect: (id) => this.#select('fighter', id),
       onSelectItem: (id) => this.#select('item', id),
-      onSelectMap: (id) => this.setMap(id),
+      onSelectMap: (id, sizeId) => this.setMap(id, sizeId),
       onAutoItems: (on) => { this.world.autoItems = on; save(STORAGE.autoItems, on ? '1' : '0'); },
       onFight: () => this.toggleFight(),
       onReset: () => this.reset(),
@@ -62,7 +64,7 @@ export class Game {
 
     this.loop = new Loop({
       update: (dt) => this.world.step(dt),
-      render: (alpha) => this.renderer.render(this.world, alpha),
+      render: (alpha) => this.renderer.render(this.world, alpha, { frozen: this.drag.active }),
       frame: (realDt) => this.#updateSlowmo(realDt),
       fixedDt: CONFIG.sim.fixedDt,
       maxSubSteps: CONFIG.sim.maxSubSteps,
@@ -82,10 +84,10 @@ export class Game {
   resize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    const worldWidth = this.renderer.resize(w, h);
+    const baseWidth = this.renderer.resize(w, h);
     const safe = readSafeArea();
-    this.world.setSize(worldWidth, this.renderer.toWorldUnits(safe.left), this.renderer.toWorldUnits(safe.right));
-    this.renderer.setMap(this.world.map, this.world.terrain);
+    this.world.setSize(baseWidth, this.renderer.toWorldUnits(safe.left), this.renderer.toWorldUnits(safe.right));
+    this.renderer.setMap(this.world);
   }
 
   // ---- Actions joueur --------------------------------------------------
@@ -96,12 +98,14 @@ export class Game {
     this.#syncHud();
   }
 
-  setMap(id) {
+  /** Change de carte (et de taille, pour les cartes quadrillées). */
+  setMap(id, sizeId = this.world.mapSize) {
     this.drag.clear();
     this.hud.hideWinner();
-    this.world.setMap(id);
-    this.renderer.setMap(this.world.map, this.world.terrain);
+    this.world.setMap(id, sizeId);
+    this.renderer.setMap(this.world);
     save(STORAGE.map, id);
+    save(STORAGE.mapSize, sizeId);
     this.#syncHud();
   }
 
@@ -120,13 +124,29 @@ export class Game {
     this.world.clear();
   }
 
-  /** Complète chaque équipe jusqu'au maximum, dans sa zone de départ de la carte. */
+  /**
+   * Ajoute `fillCount` combattants à chaque équipe présente (s'il y en a moins
+   * de deux : le personnage choisi, puis l'ordre de la barre), chacune dans sa
+   * zone de la carte.
+   */
   fillTeams() {
-    const { roster, maxPerTeam } = CONFIG.rules;
+    const { roster, fillCount } = CONFIG.rules;
     const { width, terrain, map } = this.world;
-    roster.forEach((id, n) => {
-      const [a, b] = map.spawn[n % map.spawn.length];
-      while (this.world.countTeam(id) < maxPerTeam) {
+    const teams = roster.filter((id) => this.world.countTeam(id) > 0);
+    const preferred = this.selection?.kind === 'fighter' ? [this.selection.id] : [];
+    for (const id of [...preferred, ...roster]) {
+      if (teams.length >= 2) break;
+      if (!teams.includes(id)) teams.push(id);
+    }
+    // Deux équipes : les zones de la carte ; plus : la largeur partagée en bandes.
+    const lo = Math.min(...map.spawn.map((z) => z[0]));
+    const hi = Math.max(...map.spawn.map((z) => z[1]));
+    const zone = (n) => (teams.length <= map.spawn.length
+      ? map.spawn[n]
+      : [lo + ((hi - lo) * n) / teams.length, lo + ((hi - lo) * (n + 1)) / teams.length]);
+    teams.forEach((id, n) => {
+      const [a, b] = zone(n);
+      for (let k = 0; k < fillCount; k++) {
         const spot = terrain.randomSpot(a * width, b * width);
         if (!this.world.spawn(id, spot.x, spot.y - 30 - Math.random() * 60)) break;
       }
@@ -150,7 +170,8 @@ export class Game {
   }
 
   #onPointerDown(p) {
-    if (this.drag.tryGrab(p)) return;
+    // Même zone de prise à l'écran, quel que soit le zoom de la caméra.
+    if (this.drag.tryGrab(p, CONFIG.input.grabRadius * this.renderer.zoomOut)) return;
     const sel = this.selection;
     if (!sel) return;
     if (sel.kind === 'item') {
@@ -180,6 +201,7 @@ export class Game {
       empty: this.world.fighters.length === 0,
       canFill: CONFIG.rules.roster.some((id) => canSpawn[id]),
       map: this.world.map.id,
+      mapSize: this.world.mapSize,
       autoItems: this.world.autoItems,
     });
   }

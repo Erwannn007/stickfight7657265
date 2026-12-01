@@ -2,12 +2,14 @@
  * Réglages globaux (moteur, règles, rendu).
  * Les réglages propres à chaque personnage sont dans js/characters/.
  *
- * Unités : le monde fait toujours `world.height` unités de haut,
- * la largeur s'adapte au ratio de l'écran.
+ * Unités : sans zoom, l'écran montre `world.height` unités de haut et la
+ * largeur s'adapte à son ratio. Une carte plus grande (cartes quadrillées)
+ * est plus haute et plus large : la caméra dézoome pour la montrer en entier
+ * pendant le placement, puis suit les combattants pendant le combat.
  */
 export const CONFIG = Object.freeze({
   world: {
-    height: 360,
+    height: 360, // hauteur de référence (une carte « petite »)
     wallMargin: 14,
     gravity: 1700,
   },
@@ -24,11 +26,31 @@ export const CONFIG = Object.freeze({
 
   rules: {
     /** Personnages proposés dans la barre du bas (ids de js/characters/roster.js). */
-    roster: ['red', 'blue'],
-    /** Nombre max d'exemplaires posables par personnage. */
-    maxPerTeam: 5,
+    roster: ['red', 'blue', 'gojo', 'sukuna'],
+    /** Nombre max d'exemplaires posables par personnage (aucune limite). */
+    maxPerTeam: Infinity,
+    /** Combattants ajoutés à chaque équipe par le bouton « +5 ». */
+    fillCount: 5,
     /** Délai avant l'affichage du vainqueur (s). */
     winnerDelay: 1.6,
+  },
+
+  /** Tailles des cartes quadrillées (multiplicateur de la hauteur de référence). */
+  maps: {
+    sizes: [
+      { id: 's', name: 'Petite', scale: 1 },
+      { id: 'm', name: 'Moyenne', scale: 1.5 },
+      { id: 'l', name: 'Grande', scale: 2 },
+      { id: 'xl', name: 'Géante', scale: 3 },
+    ],
+    defaultSize: 'm',
+  },
+
+  /** Caméra : vue d'ensemble au placement, suit l'action pendant le combat. */
+  camera: {
+    margin: { x: 120, top: 150, bottom: 80 }, // marge autour des combattants (unités)
+    follow: 3.2, // réactivité (plus grand = plus nerveux)
+    maxZoom: 1, // zoom maximal, relatif à la vue d'une petite carte
   },
 
   /** Physique commune à tous les combattants. */

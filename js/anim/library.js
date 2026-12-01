@@ -13,6 +13,7 @@ import stances from './poses/stances.js';
 import locomotion, { CYCLE_FRAMES } from './poses/locomotion.js';
 import air from './poses/air.js';
 import reactions from './poses/reactions.js';
+import jujutsu from './poses/jujutsu.js';
 
 export const POSES = {};
 export const CLIPS = {};
@@ -40,6 +41,7 @@ registerPoses(stances);
 registerPoses(locomotion);
 registerPoses(air);
 registerPoses(reactions);
+registerPoses(jujutsu);
 
 // ---- Locomotion -------------------------------------------------------------
 registerCycle('walk');
@@ -60,6 +62,11 @@ registerClip({ id: 'idle_neutral', duration: 2.2, loop: true, interp: 'catmull',
 registerClip({ id: 'block', duration: 0.2, blend: 0.05, keys: [[0, 'block']] });
 registerClip({ id: 'block_hit', duration: 0.18, blend: 0.02, keys: [[0, 'block', { lean: -0.15, head: 0.05, x: -3 }], [1, 'block']] });
 registerClip({ id: 'victory_boxer', duration: 0.6, loop: true, interp: 'catmull', blend: 0.25, keys: [[0, 'boxer_victory_up'], [0.5, 'boxer_victory_pump']] });
+registerClip({ id: 'idle_gojo', duration: 2.6, loop: true, interp: 'catmull', keys: [[0, 'guard'], [0.5, 'gojo_guard_sway']] });
+registerClip({ id: 'idle_sukuna', duration: 1.9, loop: true, interp: 'catmull', keys: [[0, 'guard'], [0.5, 'sukuna_guard_breathe']] });
+registerClip({ id: 'victory_gojo', duration: 1.6, loop: true, interp: 'catmull', blend: 0.3, keys: [[0, 'gojo_victory_a'], [0.5, 'gojo_victory_b']] });
+registerClip({ id: 'victory_sukuna', duration: 0.5, loop: true, interp: 'catmull', blend: 0.3, keys: [[0, 'sukuna_laugh_a'], [0.5, 'sukuna_laugh_b']] });
+registerClip({ id: 'void_stun', duration: 0.9, loop: true, interp: 'catmull', blend: 0.25, keys: [[0, 'void_stun_a'], [0.5, 'void_stun_b']] });
 registerClip({ id: 'victory_ninja', duration: 2.4, loop: true, blend: 0.3, keys: [[0, 'ninja_victory_stand'], [0.3, 'ninja_victory_bow'], [0.6, 'ninja_victory_bow'], [0.85, 'ninja_victory_stand']] });
 
 // ---- Saut ---------------------------------------------------------------------

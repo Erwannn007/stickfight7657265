@@ -6,12 +6,13 @@
 import { CONFIG } from '../config.js';
 import { CHARACTERS } from '../characters/roster.js';
 import { WEAPONS } from '../items/weapons.js';
-import { MAPS } from '../maps/index.js';
+import { MAPS, mapHeight } from '../maps/index.js';
 import { POSES } from '../anim/library.js';
 import { fillPose } from '../anim/pose.js';
 import { computeSkeleton } from '../entities/skeleton.js';
 import { Terrain } from '../world/Terrain.js';
 import { drawSkeleton } from '../render/drawFighter.js';
+import { drawCostume } from '../render/drawCostume.js';
 import { drawWeapon } from '../render/drawWeapon.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -27,10 +28,15 @@ function prepare(canvas, w, h, units) {
 }
 
 function characterIcon(canvas, character) {
-  const ctx = prepare(canvas, 48, 48, 80);
   const guard = fillPose(POSES[character.poses.guard]);
-  const sk = computeSkeleton({ x: 36, y: 76 }, guard, 1, character.body);
-  drawSkeleton(ctx, sk, character.color, character.dark, character.body.lineWidth + 0.4);
+  // On recule le cadre si le personnage (grand, coiffure en épis…) dépasse de la case.
+  const probe = computeSkeleton({ x: 0, y: 0 }, guard, 1, character.body);
+  const top = -(probe.head.y - probe.headRadius * (character.costume ? 2.1 : 1));
+  const units = Math.max(80, top + 8);
+  const ctx = prepare(canvas, 48, 48, units);
+  const sk = computeSkeleton({ x: units * 0.45, y: units - 4 }, guard, 1, character.body);
+  drawSkeleton(ctx, sk, character.bodyColor, character.dark, character.body.lineWidth + 0.4);
+  drawCostume(ctx, sk, character, 1);
 }
 
 /** Icône d'arme en diagonale, mise à l'échelle pour remplir la case. */
@@ -45,11 +51,19 @@ function weaponIcon(canvas, weapon, size = 48) {
   drawWeapon(ctx, weapon, { x: c - dx, y: c - dy }, { x: c + dx, y: c + dy });
 }
 
-function mapThumbnail(canvas, map) {
-  const W = 640;
+/** Vignette d'une carte, à sa taille ; un petit stickman donne l'échelle des grandes cartes. */
+function mapThumbnail(canvas, map, sizeId) {
+  const H = mapHeight(map, sizeId);
+  const W = (H * 16) / 9;
   const ctx = prepare(canvas, 160, 90, W);
-  map.paint(ctx, W, 360, new Terrain(map, W, 360));
-  map.back?.(ctx, 1, W, 360, new Terrain(map, W, 360));
+  const terrain = new Terrain(map, W, H);
+  map.paint(ctx, W, H, terrain, { x0: 0, y0: 0, x1: W, y1: H, scale: 160 / W });
+  map.back?.(ctx, 1, W, H, terrain);
+  if (!map.sized) return;
+  const floor = terrain.solids[0] ?? terrain.floors[0];
+  const red = CHARACTERS[CONFIG.rules.roster[0]];
+  const sk = computeSkeleton({ x: floor.x1 + 40, y: floor.y }, fillPose(POSES[red.poses.guard]), 1, red.body);
+  drawSkeleton(ctx, sk, red.bodyColor, red.dark, red.body.lineWidth + 1);
 }
 
 export class Hud {
@@ -65,6 +79,7 @@ export class Hud {
     this.picker = $('#picker');
     this.slots = new Map();
     this.callbacks = { onSelectItem, onSelectMap, onAutoItems };
+    this.currentSize = CONFIG.maps.defaultSize;
 
     for (const id of CONFIG.rules.roster) this.#createSlot(CHARACTERS[id], onSelect);
 
@@ -139,28 +154,58 @@ export class Hud {
   }
 
   #openMaps() {
-    const cards = Object.values(MAPS).map((m) => this.#card({
+    const cards = Object.values(MAPS).map((m) => (m.sized ? this.#sizedMapCard(m) : this.#card({
       title: m.name,
       subtitle: m.description,
       wide: true,
       active: m.id === this.currentMap,
       draw: (c) => mapThumbnail(c, m),
       onClick: () => this.callbacks.onSelectMap(m.id),
-    }));
+    })));
     this.#openPicker('Cartes', cards, false);
+  }
+
+  /** Carte quadrillée : la vignette (taille actuelle) et un bouton par taille. */
+  #sizedMapCard(m) {
+    const card = document.createElement('div');
+    card.className = `card wide${m.id === this.currentMap ? ' active' : ''}`;
+    const main = document.createElement('button');
+    main.type = 'button';
+    main.className = 'card-main';
+    const canvas = document.createElement('canvas');
+    const label = document.createElement('strong');
+    label.textContent = m.name;
+    const sub = document.createElement('small');
+    sub.textContent = m.description;
+    main.append(canvas, label, sub);
+    main.addEventListener('click', () => { this.callbacks.onSelectMap(m.id, this.currentSize); this.closePicker(); });
+    const chips = document.createElement('div');
+    chips.className = 'chips';
+    for (const size of CONFIG.maps.sizes) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `chip${m.id === this.currentMap && size.id === this.currentSize ? ' on' : ''}`;
+      chip.textContent = size.name;
+      chip.addEventListener('click', () => { this.callbacks.onSelectMap(m.id, size.id); this.closePicker(); });
+      chips.append(chip);
+    }
+    card.append(main, chips);
+    mapThumbnail(canvas, m, this.currentSize);
+    return card;
   }
 
   // ---- État ----------------------------------------------------------------------
 
   /**
-   * @param {{ selection, counts, canSpawn, canFight, fighting, empty, canFill, map, autoItems }} s
+   * @param {{ selection, counts, canSpawn, canFight, fighting, empty, canFill, map, mapSize, autoItems }} s
    */
   update(s) {
     const sel = s.selection;
     for (const [id, { btn, badge }] of this.slots) {
       btn.classList.toggle('selected', sel?.kind === 'fighter' && sel.id === id);
       btn.classList.toggle('full', !s.canSpawn[id]);
-      badge.textContent = `${s.counts[id]}/${CONFIG.rules.maxPerTeam}`;
+      const max = CONFIG.rules.maxPerTeam;
+      badge.textContent = Number.isFinite(max) ? `${s.counts[id]}/${max}` : s.counts[id] || '';
     }
     this.itemSelected = sel?.kind === 'item';
     this.itemsBtn.classList.toggle('selected', this.itemSelected);
@@ -171,6 +216,7 @@ export class Hud {
       this.itemsBtn.replaceChildren(c);
     }
     this.currentMap = s.map;
+    this.currentSize = s.mapSize;
     $('#auto-items').checked = s.autoItems;
 
     this.fightBtn.disabled = !s.canFight && !s.fighting;

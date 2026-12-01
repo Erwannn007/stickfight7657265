@@ -82,7 +82,7 @@ export class TeamTactics {
     // 3. Armes au sol : un seul désarmé à la fois va en chercher une (le plus blessé
     //    ou le plus proche), et seulement s'il n'est pas en plein échange.
     const items = world.availableItems();
-    const unarmed = allies.filter((a) => !a.weapon && !assigned.has(a) && a.state !== 'grabbed');
+    const unarmed = allies.filter((a) => !a.weapon && !assigned.has(a) && a.state !== 'grabbed' && a.character.ai.itemSkill > 0);
     let quota = 1;
     // Une mission en cours est poursuivie (pas d'allers-retours), sauf danger ou arme disparue.
     for (const [a, job] of this.fetching) {

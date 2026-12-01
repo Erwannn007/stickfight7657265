@@ -4,6 +4,10 @@
  *
  * Le Fighter ne prend aucune décision : il exécute `input`
  * (rempli par l'IA, ou demain par un joueur).
+ *
+ * Exorcistes (personnages avec `cursed`) : une réserve d'énergie occulte
+ * alimente leurs techniques (js/sorcery/) et, pour Gojo, l'Infini qui arrête
+ * les coups avant le contact.
  */
 import { CONFIG } from '../config.js';
 import { rand, approach, clamp } from '../core/math.js';
@@ -15,6 +19,7 @@ import { armedCharacter } from '../items/registry.js';
 import { computeSkeleton, JOINTS } from './skeleton.js';
 import { Ragdoll } from './Ragdoll.js';
 import { STATES } from './states.js';
+import { TECHNIQUES } from '../sorcery/techniques.js';
 
 const F = CONFIG.fighter;
 const EN = CONFIG.energy;
@@ -25,6 +30,9 @@ const TRAIL_STEP = 1 / 60;
 const SLASH_LEN = 9;
 
 let nextId = 1;
+
+/** États dans lesquels l'Infini ne protège plus (projeté, à terre, saisi…). */
+const INFINITY_OFF = new Set(['dead', 'launched', 'knockdown', 'getup', 'grabbed', 'held', 'exhausted', 'guardbreak', 'wallsplat']);
 
 export class Fighter {
   constructor(character, x, y, facing, world) {
@@ -70,9 +78,27 @@ export class Fighter {
     this.techChance = character.ai.techSkill * 0.9;
     this.sweatClock = 0;
 
+    // Énergie occulte : techniques et Infini.
+    const cursed = character.cursed;
+    this.maxCe = cursed?.energy ?? 0;
+    this.ce = this.maxCe;
+    this.ceSpent = -10;
+    this.cooldowns = {}; // technique → temps de recharge restant
+    this.burnout = 0; // technique « grillée » (après un territoire) : ni sorts ni Infini
+    this.stunT = 0; // étourdi par la Sphère de l'espace infini
+    this.casting = null; // technique en cours de lancement
+    this.eyesT = 0; // Gojo : bandeau retiré, les Six Yeux visibles
+    this.infinityT = 0; // l'Infini vient d'arrêter un coup (effet visuel)
+    // Sukuna : la roue de Mahoraga tourne d'un cran à chaque coup arrêté par l'Infini ;
+    // après un tour complet, il s'est adapté et ses coups le traversent.
+    this.adapt = 0;
+    this.adapted = false;
+    this.wheelAngle = 0;
+
     this.input = {
       move: 0, run: false, face: 0, jump: false, attack: null, block: false, dash: false,
       tech: false, throwId: null, drop: false, pickup: false, throwWeapon: false, rest: false, emote: null,
+      technique: null, techTarget: null,
     };
     this.grabber = null;
     this.thrower = null; // lanceur, tant que le corps projeté peut percuter quelqu'un
@@ -126,8 +152,14 @@ export class Fighter {
   /** Peut être saisi : debout, au sol, pas en train de frapper. */
   get grabbable() {
     if (!this.alive || !this.onGround || this.invuln || this.held) return false;
+    if (this.state === 'cast' && this.casting?.tech.armor) return false;
     if (this.state === 'attack') return !this.isAttackActive;
-    return ['idle', 'move', 'block', 'blockstun', 'land', 'skid', 'hurt', 'guardbreak', 'jumpsquat', 'pickup'].includes(this.state);
+    return ['idle', 'move', 'block', 'blockstun', 'land', 'skid', 'hurt', 'guardbreak', 'jumpsquat', 'pickup', 'cast'].includes(this.state);
+  }
+  /** L'Infini est actif : les coups s'arrêtent avant de toucher. */
+  get infinityUp() {
+    if (!this.character.cursed?.infinity || this.ce < 1 || this.burnout > 0 || this.stunT > 0) return false;
+    return !INFINITY_OFF.has(this.state);
   }
   get attackProgress() { return this.attack ? this.attack.time / this.attack.move.duration : 0; }
   get isAttackActive() {
@@ -217,6 +249,73 @@ export class Fighter {
     return true;
   }
 
+  // ---- Techniques occultes ----------------------------------------------------
+
+  /** Technique prête : connue, assez d'énergie occulte, rechargée, pas grillée. */
+  canCast(id) {
+    const tech = TECHNIQUES[id];
+    if (!tech || !this.character.techniques?.includes(id)) return false;
+    if (this.burnout > 0 || this.stunT > 0 || (this.cooldowns[id] ?? 0) > 0 || this.ce < tech.cost) return false;
+    return !tech.ground || this.onGround;
+  }
+
+  tryTechnique(id, target) {
+    if (!this.canCast(id)) return false;
+    const tech = TECHNIQUES[id];
+    if (tech.canUse && !tech.canUse(this, target, this.world)) return false;
+    this.ce -= tech.cost;
+    this.ceSpent = this.clock;
+    this.cooldowns[id] = tech.cooldown;
+    if (tech.instant) {
+      tech.fire(this, target, this.world, {});
+      return true;
+    }
+    this.change('cast', { tech, target });
+    return true;
+  }
+
+  /**
+   * L'Infini arrête-t-il ce coup ? Chaque coup arrêté coûte de l'énergie occulte,
+   * et fait tourner la roue d'adaptation de qui sait s'adapter (Sukuna).
+   */
+  repel(move, source = null) {
+    if (move.pierce || source?.adapted || !this.infinityUp) return false;
+    this.ce = Math.max(0, this.ce - Math.max(2, (move.damage ?? 0) * this.character.cursed.infinityCost));
+    this.ceSpent = this.clock;
+    this.infinityT = 0.35;
+    if (source?.character?.cursed?.adapts) source.adaptStep();
+    return true;
+  }
+
+  /** Un cran de plus sur la roue de Mahoraga ; au huitième, l'Infini ne l'arrête plus. */
+  adaptStep() {
+    if (this.adapted) return;
+    this.adapt++;
+    const head = this.skeleton.head;
+    this.fx.ring(head.x, head.y - 16, '#f0dfa0', 12);
+    if (this.adapt < 8) return;
+    this.adapted = true;
+    this.fx.ring(head.x, head.y - 16, '#ffffff', 36);
+    this.fx.flash = Math.max(this.fx.flash, 0.2);
+    this.fx.callout('適応', { sub: 'ADAPTATION : L’INFINI NE L’ARRÊTE PLUS', x: this.x, y: head.y - 30, color: '#f0dfa0', life: 1.8, key: this.id });
+  }
+
+  /** Éclair noir : rarement, un coup à mains nues parfaitement synchronisé, bien plus puissant. */
+  empower(move) {
+    const chance = this.character.cursed?.blackFlash ?? 0;
+    if (!chance || move.weapon || move.grab || Math.random() >= chance) return move;
+    return {
+      ...move,
+      damage: move.damage * 2.5,
+      guardDamage: move.guardDamage * 2,
+      knockback: { x: move.knockback.x * 1.5 + 150, y: move.knockback.y * 1.3 + 200 },
+      reaction: 'launch',
+      hitstop: 0.2,
+      shake: 12,
+      blackFlash: true,
+    };
+  }
+
   // ---- Armes ----------------------------------------------------------------
 
   equip(weapon, uses) {
@@ -268,15 +367,22 @@ export class Fighter {
     return knockback * (percent ? 1 + (1 - this.health / this.maxHealth) ** 1.6 * 1.5 : 1);
   }
 
-  /** @returns {'hit'|'block'|'guardbreak'|'ko'|null} */
+  /**
+   * @param attacker combattant, ou source d'une technique { facing, x, stats, owner }
+   * @param move coup ; options des techniques : unblockable, pierce (traverse l'Infini),
+   *             nostun (dégâts sans interrompre), scaleHp (part de la vie max), burn (s)
+   * @returns {'hit'|'block'|'guardbreak'|'ko'|'infinity'|null}
+   */
   receiveHit(attacker, move) {
     if (!this.alive || this.invuln) return null;
+    const source = attacker.owner ?? attacker;
+    if (this.repel(move, source)) return 'infinity';
     const dir = attacker.facing;
     const facingAttacker = Math.sign(attacker.x - this.x) !== -this.facing;
     const k = (1 / this.stats.weight) * (attacker.weapon?.weight ?? 1);
     const force = move.damage / 10;
 
-    if ((this.state === 'block' || this.state === 'blockstun') && facingAttacker) {
+    if (!move.unblockable && (this.state === 'block' || this.state === 'blockstun') && facingAttacker) {
       // Parer coûte de l'énergie ; sans énergie, la garde cède.
       const cost = move.guardDamage * attacker.stats.power * EN.blockFactor;
       this.health = Math.max(1, this.health - move.damage * 0.1);
@@ -292,10 +398,21 @@ export class Fighter {
       return 'block';
     }
 
-    if (attacker.id) this.lastHitBy = attacker;
-    const damage = ((move.damage * attacker.stats.power) / this.stats.defense) * rand(0.9, 1.1);
+    if (source.id) this.lastHitBy = source;
+    let damage = ((move.damage * attacker.stats.power) / this.stats.defense) * rand(0.9, 1.1);
+    // Découpage : la coupe s'ajuste à la résistance de la cible.
+    if (move.scaleHp) damage += this.maxHealth * move.scaleHp;
     this.health = Math.max(0, this.health - damage);
     this.flash = 0.1;
+    if (move.burn) this.burnT = Math.max(this.burnT, move.burn);
+    // Entailles continues (territoire) : la vie fond, mais on reste maître de ses gestes.
+    // Une incantation « blindée » (territoire, Tranchant du monde) va aussi à son terme.
+    const armored = this.state === 'cast' && this.casting?.tech.armor;
+    if ((move.nostun || armored) && this.health > 0) {
+      this.anim.impulse('lean', -2);
+      this.anim.impulse('head', -5);
+      return 'hit';
+    }
     this.hitstop = move.hitstop;
     this.jitter = move.hitstop;
     const scale = k * this.#knockScale();
@@ -458,6 +575,10 @@ export class Fighter {
     this.cooldown -= dt;
     this.dropTimer -= dt;
     this.clock += dt;
+    this.stunT = Math.max(0, this.stunT - dt);
+    this.eyesT = Math.max(0, this.eyesT - dt);
+    this.infinityT = Math.max(0, this.infinityT - dt);
+    if (this.adapt) this.wheelAngle += ((this.adapt * Math.PI) / 4 - this.wheelAngle) * Math.min(1, dt * 6);
     this.#updateEnergy(dt);
 
     this.ledgeCooldown -= dt;
@@ -519,6 +640,12 @@ export class Fighter {
         : st === 'idle' || st === 'block' || st === 'recover' ? EN.regenIdle
           : st === 'move' && !this.input.run ? EN.regenWalk : EN.regenOther;
       this.energy = Math.min(this.maxEnergy, this.energy + rate * dt);
+    }
+    // Énergie occulte : se recharge lentement, une fois l'effort passé.
+    if (this.maxCe) {
+      this.burnout = Math.max(0, this.burnout - dt);
+      for (const id in this.cooldowns) this.cooldowns[id] -= dt;
+      if (this.clock - this.ceSpent > 1) this.ce = Math.min(this.maxCe, this.ce + this.character.cursed.regen * dt);
     }
     const ratio = this.energy / this.maxEnergy;
     if (!this.tired && ratio < EN.tiredBelow) this.tired = true;

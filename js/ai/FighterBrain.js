@@ -21,6 +21,9 @@
  *  + INSTINCT : prudent quand on est blessé (plus de parades, distance, loin
  *    des bords), sans pitié quand l'adversaire est à bout, tout pour le tout
  *    quand on est acculé ; poursuit en l'air un adversaire projeté.
+ *  + TECHNIQUES OCCULTES (Gojo, Sukuna) : chaque technique a son envie selon
+ *    la situation (foule, distance, Infini adverse…) ; dans un territoire
+ *    ennemi, on déploie le sien (affrontement) ou on fuit hors du rayon.
  *
  * Les ordres d'équipe (cible, côté, mode, rôle) viennent de TeamTactics.
  * L'IA mémorise les habitudes de chaque adversaire (bloque-t-il souvent ?).
@@ -29,6 +32,7 @@
 import { CONFIG } from '../config.js';
 import { rand, weightedPick } from '../core/math.js';
 import { MOVES } from '../combat/moves/index.js';
+import { TECHNIQUES } from '../sorcery/techniques.js';
 import { OpponentModel, fastReach } from './OpponentModel.js';
 import { Mind } from './Mind.js';
 
@@ -38,7 +42,9 @@ const startup = (m) => m.active[0] * m.duration;
 const inRange = (m, dist) => dist >= m.range[0] && dist <= m.range[1];
 
 /** États dans lesquels un adversaire ne peut pas se défendre tout de suite. */
-const OPEN_STATES = new Set(['land', 'guardbreak', 'hurt', 'jumpsquat', 'grabbreak', 'skid', 'dash', 'slide', 'exhausted', 'rest']);
+const OPEN_STATES = new Set(['land', 'guardbreak', 'hurt', 'jumpsquat', 'grabbreak', 'skid', 'dash', 'slide', 'exhausted', 'rest', 'cast']);
+/** Intervalle moyen entre deux décisions (s) : convertit une envie « par seconde » en chance. */
+const DECISION_DT = 0.09;
 
 /** Intérêt d'une arme : allonge et puissance. */
 const WEAPON_VALUE = { spear: 1.25, hammer: 1.15, axe: 1.05, katana: 1.0, sword: 0.95 };
@@ -361,11 +367,12 @@ export class FighterBrain {
     return false;
   }
 
-  /** Une arme lancée fonce sur nous : on la pare si on lui fait face, sinon on saute. */
+  /** Une arme lancée ou une technique fonce sur nous : on la pare si on lui fait face, sinon on saute. */
   #dodgeProjectiles(world) {
     const { f, ai } = this;
-    for (const it of world.items) {
-      if (!it.dangerous || it.thrower?.team === f.team || this.seen.has(it)) continue;
+    const flying = [...world.items, ...world.spells.filter((s) => s.dangerous && s.vx && s.team !== f.team)];
+    for (const it of flying) {
+      if (!it.dangerous || it.thrower?.team === f.team || this.seen.has(it) || f.infinityUp) continue;
       const dx = f.x - it.x;
       const closing = Math.sign(dx) === Math.sign(it.vx);
       const eta = Math.abs(dx) / (Math.abs(it.vx) || 1);
@@ -374,7 +381,8 @@ export class FighterBrain {
       const r = Math.random();
       if (r > ai.blockSkill + ai.dodgeSkill + 0.2) continue;
       const from = Math.sign(it.x - f.x) || f.facing;
-      if (from === f.facing && f.actionable) { this.blockTimer = rand(0.3, 0.45); this.blockDir = from; }
+      const unblockable = it.kind === 'purple';
+      if (from === f.facing && f.actionable && !unblockable) { this.blockTimer = rand(0.3, 0.45); this.blockDir = from; }
       else if (f.onGround) { f.input.jump = true; f.input.move = 0; }
     }
   }
@@ -405,7 +413,7 @@ export class FighterBrain {
   // ---- Décisions --------------------------------------------------------------
 
   #vulnerable(t) {
-    if (OPEN_STATES.has(t.state)) return true;
+    if (OPEN_STATES.has(t.state) || t.stunT > 0) return true;
     // Coup raté en phase de récupération : la meilleure fenêtre pour punir.
     return t.state === 'attack' && !!t.attack && !t.attack.hasHit && t.attackProgress > t.attack.move.active[1];
   }
@@ -413,6 +421,7 @@ export class FighterBrain {
   #decide(world, enemies, target, dist, dir) {
     const { f, ai } = this;
     const i = f.input;
+    i.technique = null; // une intention de technique non exécutée est périmée
     const ms = f.moveset;
     const mode = this.orders?.mode ?? 'balanced';
     const role = this.orders?.role ?? 'fight';
@@ -449,6 +458,9 @@ export class FighterBrain {
     this.climbing = false;
     if (!f.actionable) return;
 
+    // Dans le territoire d'un ennemi : contre-territoire, ou fuite hors du rayon.
+    if (this.#domainResponse(world)) return;
+
     // Un geste qui nous tient à cœur (joie, rage, chagrin, provocation) : seulement à l'abri.
     if (f.state === 'idle' && !f.tired && !enemies.some((e) => Math.abs(e.x - f.x) < 130 && Math.abs(e.y - f.y) < 60)) {
       const emote = this.mind.takeEmote();
@@ -458,6 +470,9 @@ export class FighterBrain {
         return;
       }
     }
+
+    // Techniques occultes (elles puisent dans l'énergie occulte, pas dans le souffle).
+    if (this.#sorcery(world, enemies, target, dist)) return;
 
     // Fatigué : se mettre à l'abri et reprendre son souffle.
     if (this.#manageFatigue(world, enemies, target, dist, dir)) return;
@@ -496,6 +511,69 @@ export class FighterBrain {
     this.#move(world, enemies, target, dist, dir, mode, role);
   }
 
+  /** Techniques occultes : chacune a son envie (en fois par seconde) selon la situation. */
+  #sorcery(world, enemies, target, dist) {
+    const { f } = this;
+    const list = f.character.techniques;
+    if (!list?.length || f.burnout > 0) return false;
+    const ctx = { f, target, dist, dy: target.y - f.y, world, enemies };
+    // Un ennemi en état de frapper juste à côté : pas le moment d'incanter longuement.
+    const pressed = enemies.some((e) => Math.abs(e.x - f.x) < 75 && Math.abs(e.y - f.y) < 40 && e.stunT <= 0 && !e.invuln && e.actionable);
+    const shielded = f.infinityUp;
+    // L'Infini puise dans la même réserve : on en garde sous le pied.
+    const reserve = f.character.cursed?.infinity ? 22 : 0;
+    const start = Math.floor(Math.random() * list.length);
+    for (let k = 0; k < list.length; k++) {
+      const id = list[(start + k) % list.length];
+      const tech = TECHNIQUES[id];
+      if (!f.canCast(id) || (tech.canUse && !tech.canUse(f, target, world))) continue;
+      if (pressed && !tech.instant && !tech.armor && tech.duration > 0.45 && !(shielded && f.ce - tech.cost > reserve)) continue;
+      const rate = tech.ai(ctx);
+      if (f.ce - tech.cost < reserve && rate < 0.5) continue;
+      if (rate > 0 && Math.random() < rate * DECISION_DT) {
+        Object.assign(f.input, { technique: id, techTarget: target, move: 0, run: false, attack: null });
+        this.combo = null;
+        this.plan = null;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Pris dans un territoire ennemi : on déploie le sien si on peut (affrontement),
+   * sinon on fuit le Reliquaire vers le côté le plus proche — sauf si son lanceur
+   * est à portée de coups (l'abattre y met fin).
+   */
+  #domainResponse(world) {
+    const { f } = this;
+    const dom = world.enemyDomainAt(f);
+    if (!dom || !f.onGround) return false;
+    const i = f.input;
+    const own = f.character.techniques?.find((id) => TECHNIQUES[id].domain);
+    if (own && f.canCast(own) && Math.random() < 0.5) {
+      Object.assign(i, { technique: own, techTarget: dom.owner, move: 0, attack: null });
+      return true;
+    }
+    if (dom.kind !== 'shrine') return false;
+    const o = dom.owner;
+    if (o.alive && Math.abs(o.x - f.x) < 60 && Math.abs(o.y - f.y) < 40) return false;
+    const dy = f.skeleton.hip.y - dom.y;
+    const half = Math.sqrt(Math.max(0, dom.R ** 2 - dy ** 2)) + 10;
+    const exits = [-1, 1]
+      .map((side) => ({ side, x: dom.x + side * half }))
+      .filter((e) => !world.terrain.walls || (e.x > world.bounds.minX && e.x < world.bounds.maxX))
+      .sort((a, b) => Math.abs(a.x - f.x) - Math.abs(b.x - f.x));
+    if (!exits.length) return false;
+    i.move = exits[0].side;
+    i.face = exits[0].side;
+    i.run = true;
+    i.attack = null;
+    this.plan = null;
+    this.#navigate(world, { x: exits[0].x, y: f.y, onGround: true });
+    return true;
+  }
+
   /**
    * Armes : lancer la sienne avant qu'elle ne casse (ou sur une cible lointaine) ;
    * sans arme, aller chercher la meilleure à portée — plus loin et plus
@@ -516,6 +594,7 @@ export class FighterBrain {
       }
       return false;
     }
+    if (ai.itemSkill <= 0) return false; // ne se bat jamais avec une arme
     // Blessé ou face à un adversaire armé, on va chercher une arme plus loin —
     // mais seulement quand c'est sûr : jamais en plein échange.
     const ordered = this.orders?.role === 'scavenge' && this.orders.item;

@@ -5,6 +5,7 @@
 import { STANCES, LOCOMOTION, MOVESETS, DEFAULT_CLIPS } from './styles.js';
 import { MOVES, THROWS } from '../combat/moves/index.js';
 import { CLIPS, POSES } from '../anim/library.js';
+import { TECHNIQUES } from '../sorcery/techniques.js';
 
 export const CHARACTERS = {};
 
@@ -63,8 +64,12 @@ export function defineCharacter(def) {
     id: def.id,
     name: def.name ?? def.id,
     title: def.title ?? '',
-    color: def.color,
+    color: def.color, // couleur d'équipe (interface, étincelles)
     dark: def.dark ?? def.color,
+    bodyColor: def.bodyColor ?? def.color, // couleur du trait du stickman
+    costume: def.costume ?? null, // détails dessinés (cheveux, bandeau, marques) : render/drawCostume.js
+    cursed: def.cursed ?? null, // énergie occulte : { energy, regen, infinity?, infinityCost?, blackFlash? }
+    techniques: def.techniques ?? [], // ids de js/sorcery/techniques.js
     body: { ...DEFAULT_BODY, ...def.body },
     stats: { ...DEFAULT_STATS, ...def.stats },
     ai: { ...DEFAULT_AI, ...def.ai },
@@ -88,5 +93,7 @@ function validate(c) {
   for (const id of moveIds) if (!MOVES[id]) errors.push(`coup ${id}`);
   if (c.moveset.grab && !MOVES[c.moveset.grab]?.grab) errors.push(`prise ${c.moveset.grab}`);
   for (const id of c.moveset.throws ?? []) if (!THROWS[id]) errors.push(`projection ${id}`);
+  for (const id of c.techniques) if (!TECHNIQUES[id]) errors.push(`technique ${id}`);
+  if (c.techniques.length && !c.cursed) errors.push('énergie occulte (cursed) pour ses techniques');
   if (errors.length) throw new Error(`[character] ${c.id} : introuvable → ${errors.join(', ')}`);
 }

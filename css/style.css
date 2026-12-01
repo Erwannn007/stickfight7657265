@@ -92,6 +92,8 @@ html, body {
   font-weight: 700;
 }
 
+.slot .badge:empty { display: none; }
+
 .btn {
   height: 48px;
   padding: 0 18px;
@@ -207,6 +209,43 @@ html, body {
 .card.wide canvas { width: 160px; height: 90px; }
 .card strong { font-size: 13px; }
 .card small { font-size: 10.5px; color: #9aa3b8; line-height: 1.25; }
+
+/* Carte quadrillée : zone cliquable + un bouton par taille. */
+.card-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.card-main canvas { width: 160px; height: 90px; border-radius: 8px; }
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.chip {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.chip:active { transform: scale(0.95); }
+.chip.on { border-color: var(--accent); color: var(--accent); }
 
 .picker-option {
   display: flex;

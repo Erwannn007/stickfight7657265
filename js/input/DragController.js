@@ -14,9 +14,17 @@ export class DragController {
     this.world = world;
   }
 
-  /** @returns {boolean} true si un stickman a été attrapé */
-  tryGrab({ id, x, y }) {
-    const f = this.world.fighterAt(x, y, CONFIG.input.grabRadius);
+  /** Au moins un stickman est tenu au doigt. */
+  get active() {
+    return this.#drags.size > 0;
+  }
+
+  /**
+   * @param radius rayon de prise (unités du monde) : plus grand quand la caméra est dézoomée
+   * @returns {boolean} true si un stickman a été attrapé
+   */
+  tryGrab({ id, x, y }, radius = CONFIG.input.grabRadius) {
+    const f = this.world.fighterAt(x, y, radius);
     if (!f || [...this.#drags.values()].some((d) => d.fighter === f)) return false;
 
     if (f.alive) {
@@ -40,7 +48,7 @@ export class DragController {
     }
     const { minX, maxX } = this.world.bounds;
     f.x = this.world.terrain.walls ? clamp(x + d.ox, minX, maxX) : x + d.ox;
-    f.y = Math.min(y + d.oy, CONFIG.world.height - 10);
+    f.y = Math.min(y + d.oy, this.world.height - 10);
   }
 
   release({ id, vx, vy }) {

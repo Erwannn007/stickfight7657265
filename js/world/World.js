@@ -3,12 +3,16 @@
  * et applique les règles (placement, dangers, éjections, vainqueur).
  * Communique avec l'extérieur uniquement via l'EventBus.
  *
- * Événements émis : 'change', 'map', 'hit' (coups, prises, projectiles…), 'ko', 'winner'
+ * Événements émis : 'change', 'map', 'hit' (coups, prises, projectiles, sorts…), 'ko', 'winner'
+ *
+ * Dimensions : une carte « petite » fait CONFIG.world.height unités de haut ;
+ * les cartes quadrillées existent en plusieurs tailles (plus hautes, plus larges).
+ * La largeur suit toujours le ratio de l'écran.
  */
 import { CONFIG } from '../config.js';
 import { distToSegment, rand } from '../core/math.js';
 import { CHARACTERS } from '../characters/roster.js';
-import { MAPS, DEFAULT_MAP } from '../maps/index.js';
+import { MAPS, DEFAULT_MAP, mapHeight } from '../maps/index.js';
 import { WEAPONS } from '../items/weapons.js';
 import { Pickup } from '../items/Pickup.js';
 import { Fighter } from '../entities/Fighter.js';
@@ -23,6 +27,7 @@ const W = CONFIG.world;
 const NEUTRAL_INPUT = {
   move: 0, run: false, jump: false, attack: null, block: false, dash: false,
   tech: false, drop: false, pickup: false, throwWeapon: false, rest: false, emote: null,
+  technique: null, techTarget: null,
 };
 
 /** Impact d'un corps projeté sur un autre combattant (effet bowling). */
@@ -42,17 +47,20 @@ const shockHit = (s) => ({
 });
 
 export class World {
-  constructor(bus, mapId = DEFAULT_MAP) {
+  constructor(bus, mapId = DEFAULT_MAP, sizeId = CONFIG.maps.defaultSize) {
     this.bus = bus;
     this.fighters = [];
     this.items = [];
+    this.spells = []; // techniques occultes en cours (orbes, projectiles, territoires…)
     this.brains = new Map();
     this.tactics = new Map(); // équipe → TeamTactics
     this.effects = new Effects();
     this.bounds = { minX: W.wallMargin, maxX: 600 };
-    this.width = 600;
+    this.baseWidth = 600; // largeur de l'écran à l'échelle d'une petite carte
+    this.insets = [0, 0]; // zones de sécurité (encoche), à la même échelle
     this.map = MAPS[mapId] ?? MAPS[DEFAULT_MAP];
-    this.terrain = new Terrain(this.map, this.width, W.height);
+    this.mapSize = sizeId;
+    this.#layout();
     this.autoItems = true;
     this.itemTimer = 3;
     this.fighting = false;
@@ -63,18 +71,32 @@ export class World {
 
   // ---- Carte et dimensions --------------------------------------------------
 
-  setMap(id) {
+  setMap(id, sizeId = this.mapSize) {
     this.map = MAPS[id] ?? MAPS[DEFAULT_MAP];
-    this.terrain = new Terrain(this.map, this.width, W.height);
+    this.mapSize = sizeId;
+    this.#layout();
     this.clear();
     this.bus.emit('map', this.map);
   }
 
-  setSize(width, insetLeft = 0, insetRight = 0) {
-    this.width = width;
-    this.bounds.minX = insetLeft + W.wallMargin;
-    this.bounds.maxX = width - insetRight - W.wallMargin;
-    this.terrain = new Terrain(this.map, width, W.height);
+  /**
+   * @param {number} baseWidth largeur de l'écran, en unités d'une petite carte
+   * @param {number} insetLeft zones de sécurité (encoche), même échelle
+   */
+  setSize(baseWidth, insetLeft = 0, insetRight = 0) {
+    this.baseWidth = baseWidth;
+    this.insets = [insetLeft, insetRight];
+    this.#layout();
+  }
+
+  /** Dimensions de la carte : hauteur selon sa taille, largeur selon le ratio de l'écran. */
+  #layout() {
+    this.height = mapHeight(this.map, this.mapSize);
+    const k = this.height / W.height;
+    this.width = this.baseWidth * k;
+    this.bounds.minX = this.insets[0] * k + W.wallMargin;
+    this.bounds.maxX = this.width - this.insets[1] * k - W.wallMargin;
+    this.terrain = new Terrain(this.map, this.width, this.height);
     if (this.terrain.walls) {
       for (const f of this.fighters) f.x = Math.min(Math.max(f.x, this.bounds.minX), this.bounds.maxX);
     }
@@ -141,6 +163,16 @@ export class World {
     return this.items.filter((it) => it.onGround && !it.removed && !it.thrower);
   }
 
+  /** Territoires déployés (et pas en train de se refermer). */
+  activeDomains() {
+    return this.spells.filter((s) => s.domain && !s.ending);
+  }
+
+  /** Territoire ennemi dans lequel se trouve ce combattant, ou null. */
+  enemyDomainAt(f) {
+    return this.activeDomains().find((d) => d.team !== f.team && d.contains(f)) ?? null;
+  }
+
   // ---- Commandes -----------------------------------------------------------
 
   spawn(characterId, x, y) {
@@ -149,7 +181,7 @@ export class World {
     let cx = Math.min(Math.max(x, this.bounds.minX), this.bounds.maxX);
     // Posé au-dessus du vide : on le décale au-dessus du sol le plus proche.
     if (!this.terrain.floorBelow(cx, y)) cx = this.terrain.nearestFloorX(cx, y);
-    const f = new Fighter(character, cx, Math.min(y, W.height - 10), cx < this.width / 2 ? 1 : -1, this);
+    const f = new Fighter(character, cx, Math.min(y, this.height - 10), cx < this.width / 2 ? 1 : -1, this);
     this.fighters.push(f);
     this.brains.set(f, new FighterBrain(f));
     if (!this.tactics.has(character.id)) this.tactics.set(character.id, new TeamTactics(character.id));
@@ -165,6 +197,45 @@ export class World {
     const item = new Pickup(weapon, x, y, opts);
     this.items.push(item);
     return item;
+  }
+
+  /** Ajoute une technique en cours (orbe, projectile, territoire…). */
+  addSpell(spell) {
+    if (spell.domain) this.#domainClash(spell);
+    this.spells.push(spell);
+    return spell;
+  }
+
+  /**
+   * Frappe portée par une technique (pas par un membre) : même chemin qu'un coup,
+   * attribuée à son lanceur (KO, rancune, mémoire des IA).
+   * @returns {'hit'|'block'|'guardbreak'|'ko'|'infinity'|null}
+   */
+  strike(owner, target, hit, x, y, dir) {
+    if (!target.alive || target.invuln || target.team === owner.team) return null;
+    const d = dir || Math.sign(target.x - x) || owner.facing;
+    const source = { id: owner.id, owner, facing: d, x: target.x - d * 10, stats: owner.stats };
+    const result = target.receiveHit(source, hit);
+    if (result) this.#onHit({ attacker: owner, target, move: hit, result, x, y, swing: { x: d, y: 0 } });
+    return result;
+  }
+
+  /**
+   * Deux territoires ennemis qui se chevauchent : affrontement. Celui dont le
+   * lanceur a le plus d'énergie occulte (avec une part de hasard) l'emporte,
+   * l'autre vole en éclats.
+   */
+  #domainClash(spell) {
+    for (const other of this.activeDomains()) {
+      if (other.team === spell.team) continue;
+      if (Math.hypot(other.x - spell.x, other.y - spell.y) > other.R + spell.R) continue;
+      const power = (d) => d.owner.ce / Math.max(1, d.owner.maxCe) + Math.random() * 0.8;
+      const loser = power(spell) >= power(other) ? other : spell;
+      this.effects.callout('領域の押し合い', { sub: 'AFFRONTEMENT DE TERRITOIRES', big: true, color: '#ffffff' });
+      this.effects.flash = Math.max(this.effects.flash, 0.5);
+      this.effects.addShake(14);
+      loser.shatter(this);
+    }
   }
 
   takeItem(item) {
@@ -194,6 +265,7 @@ export class World {
   clear() {
     this.fighters = [];
     this.items = [];
+    this.spells = [];
     this.brains.clear();
     this.tactics.clear();
     this.effects.clear();
@@ -220,10 +292,17 @@ export class World {
     if (this.fighting && !this.finished) {
       for (const t of this.tactics.values()) t.update(dt, this, this.brains);
       for (const [f, brain] of this.brains) {
-        if (f.alive && !f.held && f.hitstop <= 0) brain.think(dt, this);
+        if (!f.alive || f.held || f.hitstop > 0) continue;
+        // Étourdi (territoire de Gojo) : plus aucune pensée, plus aucun geste.
+        if (f.stunT > 0) Object.assign(f.input, NEUTRAL_INPUT);
+        else brain.think(dt, this);
       }
       this.#autoDropItems(dt);
     }
+
+    // Les sorts agissent avant la physique (attraction, explosions…).
+    for (const s of this.spells) if (!s.removed) s.update(dt, this);
+    this.spells = this.spells.filter((s) => !s.removed);
 
     for (const f of this.fighters) f.update(dt);
     for (const it of this.items) it.update(dt, this.terrain, this.bounds);
@@ -242,11 +321,21 @@ export class World {
     if (this.fighting) this.#checkWinner(dt);
   }
 
-  #onHit({ attacker, target, move, result, x, y, swing }) {
+  #onHit({ attacker, target, move, result, x, y, swing, melee = false }) {
     const fx = this.effects;
     const dir = attacker.facing;
     for (const brain of this.brains.values()) brain.observe({ attacker, target, result, move });
     for (const tactics of this.tactics.values()) tactics.observe?.({ attacker, target, result });
+    if (result === 'infinity') {
+      // L'Infini : le coup ralentit jusqu'à s'arrêter, sans jamais toucher.
+      fx.infinity(x, y);
+      if (melee) {
+        attacker.hitstop = Math.max(attacker.hitstop, 0.2);
+        attacker.vx = -attacker.facing * 140;
+      }
+      this.bus.emit('hit', { attacker, target, move, result });
+      return;
+    }
     if (result === 'grab') {
       fx.ring(x, y, '#ffffff', 14);
       fx.addShake(2);
@@ -257,12 +346,17 @@ export class World {
         fx.ring(x, y, '#ffd34d', 34);
         fx.addShake(6);
       }
+    } else if (move.quiet) {
+      // Petites touches répétées (territoire, flammes, attraction) : effets discrets.
+      fx.sparks(x, y, target.team.color, 2, 160, dir);
     } else {
       fx.sparks(x, y, '#ffffff', 6 + move.shake, 320, dir);
       fx.sparks(x, y, target.team.color, 6 + move.shake, 240, dir);
       fx.ring(x, y, '#ffffff', 10 + move.shake * 2.5);
       fx.addShake(move.shake);
       if (move.weapon) this.#weaponImpact(attacker, move, x, y, swing);
+      if (move.fx === 'cleave') this.#cleaveImpact(x, y);
+      if (move.blackFlash) this.#blackFlash(attacker, x, y);
     }
     this.bus.emit('hit', { attacker, target, move, result });
 
@@ -283,6 +377,25 @@ export class World {
     fx.sparks(x, y, '#ffd9a0', 8, 380, attacker.facing);
     if (move.iai) fx.flash = Math.max(fx.flash, 0.22);
     if (move.damage >= 18) fx.debris(x, y + 10, 6, '#9a8a78');
+  }
+
+  /** Découpage : deux entailles croisées. */
+  #cleaveImpact(x, y) {
+    const fx = this.effects;
+    fx.slash(x, y, Math.PI / 4, 54, '#ff4f7b');
+    fx.slash(x, y, -Math.PI / 4, 54, '#ff4f7b');
+    fx.sparks(x, y, '#ff9ab5', 10, 300);
+  }
+
+  /** Éclair noir : impact parfait, l'énergie occulte crépite en éclairs noirs. */
+  #blackFlash(attacker, x, y) {
+    const fx = this.effects;
+    fx.lightning(x, y, 7);
+    fx.ring(x, y, '#ff2040', 40);
+    fx.ring(x, y, '#000000', 26);
+    fx.flash = Math.max(fx.flash, 0.18);
+    fx.addShake(12);
+    fx.callout('黒閃', { sub: 'ÉCLAIR NOIR', x, y: y - 26, color: '#ff3048', life: 1 });
   }
 
   #onClash({ a, b, x, y }) {
@@ -373,7 +486,7 @@ export class World {
     for (const f of this.fighters) {
       if (!f.alive || f.held || !this.terrain.isOut(f.x, f.y)) continue;
       const x = Math.min(Math.max(f.x, 4), this.width - 4);
-      const y = Math.min(Math.max(f.y - 20, 4), W.height - 4);
+      const y = Math.min(Math.max(f.y - 20, 4), this.height - 4);
       const len = Math.hypot(f.vx, f.vy) || 1;
       this.effects.ringOut(x, y, f.team.color, f.vx / len, f.vy / len);
       f.health = 0;

@@ -3,7 +3,9 @@
  *
  *  particules : spark (trait), dust (nuage), fire (flamme, additive),
  *               debris (caillou qui rebondit), shard (éclat de lame qui tournoie)
- *  formes     : ring (onde circulaire), shock (onde au sol), slash (coup de lame lumineux)
+ *  formes     : ring (onde circulaire), shock (onde au sol), slash (coup de lame lumineux),
+ *               lightning (éclair noir), infinity (ondulation de l'Infini)
+ *  textes     : callout (nom d'une technique, au-dessus du lanceur ou en bandeau)
  *  écran      : shake (tremblement), flash (éclair blanc)
  */
 import { CONFIG } from '../config.js';
@@ -17,6 +19,8 @@ export class Effects {
   rings = [];
   shocks = [];
   slashes = [];
+  bolts = [];
+  callouts = [];
   shake = 0;
   flash = 0;
 
@@ -120,6 +124,40 @@ export class Effects {
     this.slashes.push({ x, y, angle, length, color, life: 0.18, maxLife: 0.18 });
   }
 
+  /** Éclair noir : éclairs brisés qui jaillissent de l'impact. */
+  lightning(x, y, count = 6) {
+    for (let i = 0; i < count; i++) {
+      const a = rand(0, Math.PI * 2);
+      const len = rand(22, 48);
+      const points = [{ x, y }];
+      for (let k = 1; k <= 5; k++) {
+        const d = (len * k) / 5;
+        points.push({ x: x + Math.cos(a) * d + rand(-5, 5), y: y + Math.sin(a) * d + rand(-5, 5) });
+      }
+      const life = rand(0.18, 0.32);
+      this.bolts.push({ points, life, maxLife: life, width: rand(1.6, 3) });
+    }
+  }
+
+  /** L'Infini arrête un coup : ondulations concentriques et éclats clairs. */
+  infinity(x, y) {
+    this.ring(x, y, '#e8fbff', 8);
+    this.ring(x, y, '#7fdcff', 16);
+    this.rings.push({ x, y, color: '#b7ecff', radius: 26, life: 0.4, maxLife: 0.4 });
+    this.sparks(x, y, '#dff6ff', 5, 120);
+  }
+
+  /**
+   * Nom d'une technique. `big` : bandeau au centre de l'écran (territoires),
+   * sinon au point (x, y) du monde, au-dessus du lanceur. `key` : remplace la
+   * bulle précédente de même clé (vers successifs d'une incantation).
+   */
+  callout(text, { sub = '', x = 0, y = 0, color = '#ffffff', big = false, life = big ? 2.4 : 1.3, key = null } = {}) {
+    // Un seul bandeau à la fois ; une seule bulle par clé (ex. un lanceur qui enchaîne).
+    this.callouts = this.callouts.filter((c) => (big ? !c.big : !key || c.key !== key));
+    this.callouts.push({ text, sub, x, y, color, big, life, maxLife: life, key });
+  }
+
   /** Éjection hors de l'arène : gerbe de lumière depuis le bord de l'écran. */
   ringOut(x, y, color, dirX, dirY) {
     const a0 = Math.atan2(-dirY, -dirX);
@@ -162,11 +200,13 @@ export class Effects {
         }
       }
     }
-    for (const list of [this.rings, this.shocks, this.slashes]) for (const r of list) r.life -= dt;
+    for (const list of [this.rings, this.shocks, this.slashes, this.bolts, this.callouts]) for (const r of list) r.life -= dt;
     this.particles = this.particles.filter((p) => p.life > 0);
     this.rings = this.rings.filter((r) => r.life > 0);
     this.shocks = this.shocks.filter((r) => r.life > 0);
     this.slashes = this.slashes.filter((r) => r.life > 0);
+    this.bolts = this.bolts.filter((r) => r.life > 0);
+    this.callouts = this.callouts.filter((r) => r.life > 0);
   }
 
   clear() {
@@ -174,6 +214,8 @@ export class Effects {
     this.rings = [];
     this.shocks = [];
     this.slashes = [];
+    this.bolts = [];
+    this.callouts = [];
     this.shake = 0;
     this.flash = 0;
   }

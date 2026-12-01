@@ -26,6 +26,11 @@ const EN = CONFIG.energy;
 /** Actions possibles depuis un état « au sol, libre ». */
 function groundActions(f) {
   const i = f.input;
+  if (i.technique) {
+    const id = i.technique;
+    i.technique = null;
+    if (f.tryTechnique(id, i.techTarget)) return true;
+  }
   if (i.attack && f.tryAttack(i.attack)) return true;
   if (i.drop) { i.drop = false; if (f.dropThrough()) return true; }
   if (i.pickup) {
@@ -72,6 +77,11 @@ export const STATES = {
     },
     update(f, dt) {
       f.friction(dt, F.groundFriction);
+      // Étourdi : le regard dans le vide, submergé d'informations.
+      if (f.stunT > 0) {
+        f.anim.play('void_stun', { blend: 0.25 });
+        return;
+      }
       f.turnToInput();
       if (groundActions(f)) return;
       if (Math.abs(f.input.move) > 0.1) return f.change('move');
@@ -262,6 +272,39 @@ export const STATES = {
       if (f.attack.move.air) f.change('land', { hard: impact > F.hardLandSpeed });
     },
     exit(f) { f.attack = null; },
+  },
+
+  // ---- Technique occulte ----------------------------------------------------
+  // Signe des mains, incantation, puis la technique part (voir js/sorcery/techniques.js).
+  // Un coup reçu pendant l'incantation l'interrompt : l'énergie occulte est perdue.
+  cast: {
+    edgeStop: true,
+    plant: true,
+    groundOnly: true,
+    enter(f, { tech, target }) {
+      f.casting = { tech, target, t: 0, fired: false, data: {} };
+      f.anim.play(tech.clipId, { restart: true, duration: tech.duration });
+      tech.start?.(f, target, f.world, f.casting.data);
+    },
+    update(f, dt) {
+      const c = f.casting;
+      f.friction(dt, F.groundFriction);
+      c.t = f.stateTime / c.tech.duration;
+      // On vise sa cible jusqu'au lancer.
+      if (!c.fired && c.target?.alive && c.tech.aim) {
+        const dir = Math.sign(c.target.x - f.x);
+        if (dir && Math.abs(c.target.x - f.x) > 8) f.facing = dir;
+      }
+      // Étourdi en pleine incantation (non blindée) : elle échoue.
+      if (f.stunT > 0 && !c.tech.armor) return f.change('idle');
+      c.tech.during?.(f, c.target, f.world, c.data, c.t, dt);
+      if (!c.fired && c.t >= c.tech.release) {
+        c.fired = true;
+        c.tech.fire(f, c.target, f.world, c.data);
+      }
+      if (c.t >= 1) f.change('idle');
+    },
+    exit(f) { f.casting = null; },
   },
 
   // ---- Défense ------------------------------------------------------------

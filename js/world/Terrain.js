@@ -8,14 +8,16 @@
  *   - friction < 1 : glissant (glace) ; hazard : 'lava'…
  *
  * Les cartes décrivent leurs sols en fractions de largeur (x ∈ [0, 1]) :
- * l'arène s'adapte à n'importe quel écran.
+ * l'arène s'adapte à n'importe quel écran. Une carte à taille variable
+ * fournit une fonction (largeur, hauteur) → sols.
  */
 export class Terrain {
   constructor(map, width, height) {
     this.width = width;
     this.height = height;
     this.walls = map.walls;
-    this.floors = map.floors.map((f) => ({
+    const defs = typeof map.floors === 'function' ? map.floors(width, height) : map.floors;
+    this.floors = defs.map((f) => ({
       x1: f.x[0] * width,
       x2: f.x[1] * width,
       y: f.y,
@@ -104,10 +106,14 @@ export class Terrain {
     return y > this.height + 80 || y < -500 || x < -100 || x > this.width + 100;
   }
 
-  /** Point au sol aléatoire dans une zone horizontale (placement des combattants). */
+  /**
+   * Point au sol aléatoire dans une zone horizontale (placement des combattants),
+   * de préférence sur un sol plein (pas en haut d'une pile de plateformes).
+   */
   randomSpot(xMin, xMax) {
     const candidates = this.floors.filter((f) => !f.hazard && f.x2 > xMin && f.x1 < xMax && f.x2 - f.x1 > 30);
-    const pool = candidates.length ? candidates : this.floors.filter((f) => !f.hazard);
+    const solid = candidates.filter((f) => !f.oneWay);
+    const pool = solid.length ? solid : candidates.length ? candidates : this.floors.filter((f) => !f.hazard);
     const f = pool[Math.floor(Math.random() * pool.length)];
     const lo = Math.max(f.x1 + 10, xMin);
     const hi = Math.min(f.x2 - 10, xMax);

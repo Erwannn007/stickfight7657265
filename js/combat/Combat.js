@@ -3,7 +3,9 @@
  *  - le membre ou la lame qui frappe (segment) est testé contre la zone de
  *    touche des adversaires (tête, buste, cuisses) ;
  *  - deux lames actives qui se croisent s'entrechoquent (les deux coups sont annulés) ;
- *  - un coup à onde de choc (marteau) frappe aussi tout ce qui est au sol autour.
+ *  - un coup à onde de choc (marteau) frappe aussi tout ce qui est au sol autour ;
+ *  - l'Infini (Gojo) arrête les coups et les prises avant le contact ;
+ *  - un exorciste peut réussir un « éclair noir » (coup renforcé, voir Fighter.empower).
  */
 import { CONFIG } from '../config.js';
 import { distToSegment, segmentDistance } from '../core/math.js';
@@ -85,6 +87,12 @@ export function resolveCombat(fighters, onHit, { onClash, onShock } = {}) {
       if (!hitTest(root, point, move.hitRadius, target.skeleton)) continue;
 
       if (move.grab) {
+        // L'Infini : la main n'atteint jamais sa cible.
+        if (target.repel(move, attacker)) {
+          atk.hasHit = true;
+          onHit({ attacker, target, move, result: 'infinity', x: point.x, y: point.y, melee: true });
+          break;
+        }
         // Une prise ne fait pas de dégâts : elle saisit (et passe à travers la garde).
         if (!target.receiveGrab(attacker)) continue;
         atk.hasHit = true;
@@ -93,13 +101,14 @@ export function resolveCombat(fighters, onHit, { onClash, onShock } = {}) {
         break;
       }
 
-      const result = target.receiveHit(attacker, move);
+      const used = attacker.empower(move);
+      const result = target.receiveHit(attacker, used);
       if (!result) continue;
       atk.hasHit = true;
-      attacker.hitstop = result === 'ko' ? move.hitstop * 2 : move.hitstop;
+      attacker.hitstop = result === 'ko' ? used.hitstop * 2 : used.hitstop;
       const prevTip = attacker.prevSkeleton[move.striker] ?? point;
-      onHit({ attacker, target, move, result, x: point.x, y: point.y, swing: { x: point.x - prevTip.x, y: point.y - prevTip.y } });
-      if (move.weapon && result !== 'block') attacker.wearWeapon();
+      onHit({ attacker, target, move: used, result, x: point.x, y: point.y, swing: { x: point.x - prevTip.x, y: point.y - prevTip.y }, melee: true });
+      if (move.weapon && result !== 'block' && result !== 'infinity') attacker.wearWeapon();
       break;
     }
   }

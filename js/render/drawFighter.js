@@ -1,6 +1,8 @@
 /** Dessin d'un stickman à partir de son squelette (animé ou ragdoll). */
 import { JOINTS } from '../entities/skeleton.js';
 import { drawWeapon, drawSlashTrail } from './drawWeapon.js';
+import { drawCostume } from './drawCostume.js';
+import { drawCasting, drawStun, drawInfinity } from './drawSorcery.js';
 
 const J = Object.fromEntries(JOINTS.map((k, i) => [k, i * 2]));
 
@@ -39,7 +41,7 @@ export function drawSkeleton(ctx, sk, color, backColor, lineWidth) {
 function drawTrail(ctx, f) {
   const { trail } = f;
   if (!trail.length) return;
-  ctx.strokeStyle = f.team.color;
+  ctx.strokeStyle = f.character.bodyColor;
   ctx.lineCap = 'round';
   ctx.lineWidth = f.character.body.lineWidth * 0.8;
   trail.forEach((s, n) => {
@@ -70,16 +72,25 @@ function drawShadow(ctx, sk, terrain) {
   ctx.fill();
 }
 
-/** Barres de vie (haut) et d'énergie (bas) ; l'énergie clignote quand on est fatigué. */
+/**
+ * Barres de vie (haut) et d'énergie (milieu) ; l'énergie clignote quand on est fatigué.
+ * Exorcistes : énergie occulte en dessous (grisée quand la technique est grillée).
+ */
 function drawBars(ctx, f, sk) {
   const w = 30;
   const x = Math.round(sk.head.x - w / 2);
-  const y = Math.min(sk.head.y, sk.neck.y) - sk.headRadius - 12;
+  const cursed = f.maxCe > 0;
+  const y = Math.min(sk.head.y, sk.neck.y) - sk.headRadius - (cursed ? 15 : 12) - (f.adapt ? 14 : 0);
   const hp = f.health / f.maxHealth;
   const en = f.energy / f.maxEnergy;
 
   ctx.fillStyle = 'rgba(0,0,0,0.6)';
-  ctx.fillRect(x - 1, y - 1, w + 2, 8);
+  ctx.fillRect(x - 1, y - 1, w + 2, cursed ? 11 : 8);
+  if (cursed) {
+    const burnt = f.burnout > 0;
+    ctx.fillStyle = burnt ? (Math.floor(f.clock * 5) % 2 ? '#6b7280' : '#3f4450') : f.character.cursed.color;
+    ctx.fillRect(x, y + 7.5, w * (f.ce / f.maxCe), 2);
+  }
   ctx.fillStyle = hp > 0.5 ? '#4ade80' : hp > 0.25 ? '#facc15' : '#ef4444';
   ctx.fillRect(x, y, w * hp, 3.5);
   const blink = f.tired && Math.floor(f.clock * 4) % 2 === 0;
@@ -93,11 +104,19 @@ export function drawFighter(ctx, f, { terrain, showBars }, sk = f.skeleton) {
 
   drawShadow(ctx, sk, terrain);
   drawTrail(ctx, f);
-  const color = f.flash > 0 ? '#ffffff' : f.alive ? f.team.color : f.team.dark;
+  const color = f.flash > 0 ? '#ffffff' : f.alive ? f.character.bodyColor : f.team.dark;
   const back = f.alive ? f.team.dark : '#2a2f3d';
   ctx.globalAlpha = f.alive ? 1 : 0.85;
   drawSkeleton(ctx, sk, color, back, f.character.body.lineWidth);
+  drawCostume(ctx, sk, f.character, f.facing, {
+    alive: f.alive, eyes: f.eyesT > 0, adapt: f.adapt, wheel: f.wheelAngle, adapted: f.adapted,
+  });
   ctx.globalAlpha = 1;
+  if (f.alive) {
+    if (f.infinityUp) drawInfinity(ctx, f, sk);
+    if (f.casting) drawCasting(ctx, f, sk);
+    if (f.stunT > 0) drawStun(ctx, f, sk);
+  }
   if (f.weapon && sk.wTip) {
     drawSlashTrail(ctx, f.slashTrail, f.weapon.trail);
     drawWeapon(ctx, f.weapon, sk.wBase, sk.wTip, f.facing);

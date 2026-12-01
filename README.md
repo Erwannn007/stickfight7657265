@@ -4,13 +4,13 @@ Bac à sable 2D de combat de stickmen, jouable en mode paysage et installable su
 
 ## Jouer
 
-1. Choisis un stickman (rouge ou bleu) dans une case en bas.
-2. Touche le décor pour le poser (jusqu'à 5 par couleur), ou appuie sur **5v5** pour remplir les deux équipes.
+1. Choisis un stickman dans une case en bas : Rouge (boxeur), Bleu (ninja), **Gojo** ou **Sukuna**. Chaque personnage est une équipe.
+2. Touche le décor pour le poser (sans limite), ou appuie sur **+5** pour ajouter 5 combattants à chaque équipe présente (Rouge contre Bleu si le terrain est vide).
 3. Appuie sur **FIGHT**.
 
 Tu peux aussi attraper les stickmen au doigt et les lancer (assez fort, ils partent en vrille).
 
-- 🗺️ choisit la **carte** (5 cartes, le choix est mémorisé).
+- 🗺️ choisit la **carte** (8 cartes, dont 3 quadrillées disponibles en 4 tailles ; le choix est mémorisé).
 - ⚔️ choisit une **arme** à poser dans le décor ; l'option « Pluie d'armes » en fait tomber pendant les combats.
 
 **Installer sur iPhone** : ouvre la page GitHub Pages dans Safari → bouton Partager → « Sur l'écran d'accueil ».
@@ -53,9 +53,11 @@ js/
   ai/TeamTactics.js     stratégie d'équipe (mode, cibles, sandwich, secours, repli)
   tools/viewer.js       visualiseur d'animations (viewer.html)
   world/                World (règles, simulation), Terrain (sols, plateformes, vide), Effects
-  maps/                 cartes : registre, outils de dessin, une carte par fichier
+  maps/                 cartes : registre, outils de dessin, une carte par fichier (grid.js : quadrillées)
   items/                armes : registre + coups (weapons.js), objet au sol / projectile (Pickup.js)
-  render/               Renderer (calques), drawFighter, drawWeapon, Weather (ambiance)
+  sorcery/              techniques occultes : techniques.js (incantations, IA), spells.js (orbes, projectiles, territoires)
+  render/               Renderer (calques, caméra), drawFighter, drawCostume (Gojo, Sukuna),
+                        drawSorcery (techniques), drawWeapon, Weather (ambiance)
   input/, ui/
 ```
 
@@ -85,8 +87,15 @@ Une **pose** est un objet plat d'angles (`lean`, `aFu`, `lFt`…, voir `anim/pos
 | Toits de la ville | immeubles séparés par des vides mortels, pluie et éclairs |
 | Volcan | bassin de lave au centre (brûle et projette en l'air), corniches |
 | Lac gelé | glace glissante : dérapages et glissades longs |
+| Quadrillage | papier millimétré sombre : un sol, des murs, rien d'autre |
+| Quadrillage à étages | des rangées de plateformes jusqu'au plafond |
+| Quadrillage flottant | île sans murs (éjections, doubles sauts), plateformes au-dessus |
 
-Une carte = un fichier dans `js/maps/` (`defineMap`) : sols (en fractions de largeur, l'arène s'adapte à l'écran), physique, météo, décor fixe (`paint`) et animé (`back` / `front`). Types de sols : plein (bloc, on ne le traverse pas), plateforme traversable (`oneWay`, on peut s'en laisser tomber), glissant (`friction`), dangereux (`hazard: 'lava'`).
+Les cartes **quadrillées** existent en 4 tailles : **Petite** (un écran), **Moyenne** (×1,5), **Grande** (×2), **Géante** (×3). Plus la carte est grande, plus il y a d'étages et de plateformes ; la vignette montre un stickman pour l'échelle. La taille se choisit avec les boutons sous chaque carte quadrillée.
+
+**Caméra** : pendant le placement, toute la carte est visible (les stickmen paraissent plus petits sur une grande carte, la zone de prise au doigt grandit d'autant) ; pendant le combat, elle cadre tous les combattants vivants (et les territoires déployés), en zoomant jusqu'à la taille normale. Sur une petite carte, rien ne bouge. Réglages dans `CONFIG.camera`, tailles dans `CONFIG.maps.sizes`.
+
+Une carte = un fichier dans `js/maps/` (`defineMap`) : sols (en fractions de largeur, l'arène s'adapte à l'écran ; ou une fonction de la largeur et de la hauteur pour une carte à tailles), physique, météo, décor fixe (`paint`) et animé (`back` / `front`). `sized: true` : la carte existe en plusieurs tailles ; `live: true` : décor redessiné à chaque image, net à tous les zooms. Types de sols : plein (bloc, on ne le traverse pas), plateforme traversable (`oneWay`, on peut s'en laisser tomber), glissant (`friction`), dangereux (`hazard: 'lava'`).
 
 ## Armes
 
@@ -114,6 +123,33 @@ Chaque combattant a deux barres : **vie** (verte → rouge) et **énergie** (amb
 - L'IA fatiguée **se met à l'abri** (loin des ennemis, vers ses alliés) et récupère : **plié en deux mains sur les genoux**, **debout mains sur les hanches** ou **mains sur la tête**, en changeant de posture au fil du repos ; petits nuages de souffle à chaque expiration (bien visibles sur le lac gelé). Elle se relève en s'étirant et en secouant les bras ; ses coéquipiers la couvrent, et l'équipe adverse vise les combattants épuisés.
 
 Couche « vivante » sur toutes les animations : **respiration** (plus rapide et ample avec l'effort), **tête qui suit la cible**, **gestes au repos** quand rien ne menace (rouler les épaules, craquer la nuque, s'étirer, moulinet avec l'arme). Réglages dans `CONFIG.energy` et `CONFIG.breath`.
+
+## Gojo et Sukuna (Jujutsu Kaisen)
+
+Deux exorcistes, chacun vaut environ trois stickmen normaux. En plus de la vie et de l'énergie, ils ont une barre d'**énergie occulte** (bleue pour Gojo, rose pour Sukuna) qui alimente leurs techniques et se recharge lentement. Chaque technique s'annonce par son nom (kanji + français) au-dessus du lanceur ; un territoire s'annonce par un bandeau 領域展開.
+
+**Gojo Satoru** — cheveux blancs en épis, bandeau noir sur les yeux (retiré pour ses grandes techniques : les Six Yeux brillent), nonchalant, les mains dans les poches.
+- **Infini** (passif) : les coups, les prises, les armes lancées s'arrêtent avant de le toucher. Chaque coup arrêté coûte de l'énergie occulte ; à court, ou quand il est projeté, à terre ou saisi, l'Infini tombe.
+- **Téléportation** : il disparaît et réapparaît dans le dos de sa cible.
+- **Bleu** 蒼 : un point d'attraction arrache les ennemis du sol et les aspire.
+- **Rouge** 赫 : une bille de répulsion tirée du bout des doigts, qui explose et projette (idéal pour couper une incantation).
+- **Violet** 茈 : Bleu et Rouge fusionnés, une sphère qui traverse la carte et efface tout sur son passage.
+- **Extension du territoire : Sphère de l'espace infini** 無量空処 : l'univers à perte de vue ; les ennemis dans le rayon, submergés d'informations, restent figés. Après, sa technique est « grillée » quelques secondes (ni sorts ni Infini).
+- **Technique inverse** : il se soigne quand il est à l'abri.
+- Coups : arts martiaux rapides et la **pichenette** qui envoie valser.
+
+**Ryomen Sukuna** — cheveux roses en épis, quatre yeux rouges, marques noires sur le visage et aux poignets.
+- **Démantèlement** 解 : trois entailles invisibles projetées au loin, qui traversent les rangs.
+- **Découpage** 捌 (coup) : la coupe s'ajuste à la résistance de la cible (une part de sa vie maximale s'ajoute aux dégâts).
+- **Fûga** 開 : arc et flèche de feu ; l'explosion laisse des flammes au sol.
+- **Extension du territoire : Reliquaire abominable** 伏魔御廚子 : le temple de crânes apparaît derrière lui, tout ce qui est dans le rayon est taillé en pièces (même Gojo : l'effet traverse l'Infini). On peut fuir hors du rayon ou abattre Sukuna.
+- **Le tranchant qui sépare le monde** : après l'incantation (« Écailles de dragon, Contrecoup, Météores jumeaux »), une coupe de l'espace lui-même que rien n'arrête.
+- **Adaptation (roue de Mahoraga)** : chaque coup de Sukuna arrêté par l'Infini fait tourner d'un cran la roue au-dessus de sa tête ; au huitième, il s'est adapté et tous ses coups traversent l'Infini.
+- **Technique inverse** : il se soigne lui aussi.
+
+Pour les deux : **éclair noir** 黒閃 (un coup à mains nues parfaitement synchronisé, rare, 2,5× plus fort, éclairs noirs) ; deux territoires qui se chevauchent s'affrontent, celui dont le lanceur a le plus d'énergie occulte (et un peu de chance) brise l'autre. Les territoires et le Tranchant du monde ne s'interrompent pas ; les autres incantations, si (un coup reçu, et l'énergie est perdue). Ils ne ramassent jamais d'arme.
+
+L'IA choisit ses techniques selon la situation (foule autour de la cible, distance, Infini adverse, sa propre réserve), évite d'incanter longuement quand un ennemi est au contact, fuit le Reliquaire ou y répond par son propre territoire, et esquive les projectiles. Équilibrage mesuré en duels automatiques (500 duels) : Gojo gagne ≈ 56 % contre Sukuna — « le plus fort », de peu.
 
 ## Combat
 
@@ -188,7 +224,9 @@ Ouvre `viewer.html` (en local : `http://localhost:8000/viewer.html`). Il permet 
 | Une nouvelle garde | une pose complète dans `anim/poses/stances.js`, une entrée dans `STANCES` |
 | Un nouveau coup | un `defineMove({...})` dans `combat/moves/` ; l'ajouter à un set dans `MOVESETS` |
 | Un nouveau comportement | un état dans `entities/states.js` |
-| Taille des équipes | `CONFIG.rules.maxPerTeam` (5 par défaut) |
+| Taille des équipes | `CONFIG.rules.maxPerTeam` (sans limite par défaut) ; `fillCount` pour le bouton +5 |
+| Une nouvelle technique occulte | un `defineTechnique({...})` dans `js/sorcery/techniques.js` (+ son effet dans `spells.js` et son dessin dans `render/drawSorcery.js`), puis son id dans `techniques` du personnage |
+| Un nouveau look de personnage | une fonction dans `render/drawCostume.js`, puis `costume` dans sa définition |
 | Une nouvelle carte | un fichier dans `js/maps/` + une ligne dans `js/maps/index.js` |
 | Une nouvelle arme | un `defineWeapon({...})` dans `js/items/weapons.js` |
 | Une nouvelle projection | un `defineThrow({...})` dans `combat/moves/grappling.js`, puis l'ajouter à `throws` d'un set |

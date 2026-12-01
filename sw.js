@@ -4,7 +4,7 @@
  * mise à jour en arrière-plan. Incrémenter VERSION à chaque déploiement
  * pour purger les anciens caches.
  */
-const VERSION = 'v11';
+const VERSION = 'v12';
 const CACHE = `stickfight-${VERSION}`;
 
 const ASSETS = [
@@ -29,12 +29,14 @@ const ASSETS = [
   './js/anim/poses/locomotion.js',
   './js/anim/poses/reactions.js',
   './js/anim/poses/stances.js',
+  './js/anim/poses/jujutsu.js',
   './js/characters/defineCharacter.js',
   './js/characters/roster.js',
   './js/characters/styles.js',
   './js/combat/Combat.js',
   './js/combat/moves/boxing.js',
   './js/combat/moves/grappling.js',
+  './js/combat/moves/jujutsu.js',
   './js/combat/moves/index.js',
   './js/combat/moves/martial.js',
   './js/combat/moves/registry.js',
@@ -52,7 +54,10 @@ const ASSETS = [
   './js/items/registry.js',
   './js/items/weapons.js',
   './js/main.js',
+  './js/sorcery/spells.js',
+  './js/sorcery/techniques.js',
   './js/maps/dojo.js',
+  './js/maps/grid.js',
   './js/maps/ice.js',
   './js/maps/index.js',
   './js/maps/paint.js',
@@ -62,7 +67,9 @@ const ASSETS = [
   './js/maps/volcano.js',
   './js/render/Renderer.js',
   './js/render/Weather.js',
+  './js/render/drawCostume.js',
   './js/render/drawFighter.js',
+  './js/render/drawSorcery.js',
   './js/render/drawWeapon.js',
   './js/ui/Hud.js',
   './js/world/Effects.js',

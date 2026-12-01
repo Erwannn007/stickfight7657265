@@ -18,6 +18,16 @@ export const STANCES = {
     clips: { idle: 'idle_ninja', victory: 'victory_ninja' },
     fidgets: ['fidget_stretch', 'fidget_neck'],
   },
+  gojo: {
+    poses: { guard: 'gojo_guard', block: 'gojo_block' },
+    clips: { idle: 'idle_gojo', victory: 'victory_gojo' },
+    fidgets: ['fidget_neck', 'fidget_stretch'],
+  },
+  sukuna: {
+    poses: { guard: 'sukuna_guard', block: 'sukuna_block' },
+    clips: { idle: 'idle_sukuna', victory: 'victory_sukuna' },
+    fidgets: ['fidget_neck', 'fidget_shoulders'],
+  },
 };
 
 /** Façon de marcher et de courir. */
@@ -51,6 +61,30 @@ export const MOVESETS = {
       { moves: ['palm', 'palm', 'knee'], weight: 2 },
       { moves: ['front_kick', 'sweep'], weight: 1.5 },
       { moves: ['knee', 'palm', 'roundhouse'], weight: 1.5 },
+    ],
+  },
+  // Gojo : arts martiaux rapides, une main souvent dans la poche ; la pichenette envoie valser.
+  gojo: {
+    ground: ['jab', 'palm', 'front_kick', 'roundhouse', 'knee', 'gojo_flick'],
+    air: ['flying_kick'],
+    grab: 'grab',
+    throws: ['toss', 'suplex'],
+    combos: [
+      { moves: ['jab', 'front_kick', 'roundhouse'], weight: 3 },
+      { moves: ['palm', 'palm', 'gojo_flick'], weight: 2 },
+      { moves: ['knee', 'jab', 'gojo_flick'], weight: 1.5 },
+    ],
+  },
+  // Sukuna : brutal, poings et genoux, Découpage au contact.
+  sukuna: {
+    ground: ['jab', 'cross', 'hook', 'roundhouse', 'knee', 'cleave'],
+    air: ['dive_punch'],
+    grab: 'grab',
+    throws: ['slam', 'toss', 'suplex'],
+    combos: [
+      { moves: ['jab', 'cross', 'cleave'], weight: 3 },
+      { moves: ['hook', 'roundhouse'], weight: 2 },
+      { moves: ['jab', 'jab', 'knee', 'cleave'], weight: 1.5 },
     ],
   },
 };

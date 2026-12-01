@@ -2,5 +2,6 @@
 import './boxing.js';
 import './martial.js';
 import './grappling.js';
+import './jujutsu.js';
 
 export { MOVES, THROWS, defineMove, defineThrow } from './registry.js';

@@ -11,6 +11,7 @@ import { POSE_KEYS, createPose } from '../anim/pose.js';
 import { MOVES } from '../combat/moves/index.js';
 import { computeSkeleton } from '../entities/skeleton.js';
 import { drawSkeleton } from '../render/drawFighter.js';
+import { drawCostume } from '../render/drawCostume.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('stage');
@@ -163,7 +164,9 @@ function draw() {
     }
   }
 
-  drawSkeleton(ctx, skeletonAt(state.t, facing), c.color, c.dark, c.body.lineWidth);
+  const sk = skeletonAt(state.t, facing);
+  drawSkeleton(ctx, sk, c.bodyColor, c.dark, c.body.lineWidth);
+  drawCostume(ctx, sk, c, facing);
 
   const d = duration();
   const active = move && state.t >= move.active[0] && state.t <= move.active[1] ? ' · ACTIF' : '';
