@@ -13,6 +13,22 @@
 
 const MAX_VOICES = 28;
 
+/** Petit fichier WAV muet (0,1 s), joué par un élément <audio> pour réveiller la session audio d'iOS. */
+const SILENT_WAV = (() => {
+  const n = 2205;
+  const bytes = new Uint8Array(44 + n);
+  const view = new DataView(bytes.buffer);
+  const str = (o, t) => [...t].forEach((c, i) => view.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); view.setUint32(4, 36 + n, true); str(8, 'WAVE'); str(12, 'fmt ');
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, 22050, true); view.setUint32(28, 22050, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true);
+  str(36, 'data'); view.setUint32(40, n, true);
+  bytes.fill(128, 44);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return `data:audio/wav;base64,${btoa(bin)}`;
+})();
+
 /** Intervalle minimal entre deux occurrences d'un même son (s). */
 const GAP = {
   slice: 0.06, shutter: 0.03, swing: 0.035, tick: 0.08, punch: 0.02, land: 0.06, jump: 0.05,
@@ -28,8 +44,20 @@ export class Sfx {
     this.pan = () => 0; // x du monde → -1..1 (fourni par le jeu)
   }
 
-  /** Crée / réveille le contexte audio (à appeler dans un geste de l'utilisateur). */
+  /**
+   * Crée / réveille le contexte audio (à appeler dans un geste de l'utilisateur).
+   * iOS : le Web Audio est coupé par le bouton silencieux, sauf si la session
+   * audio passe en « lecture » — d'où audioSession (iOS 17+) et, pour les
+   * versions plus anciennes, un court son HTML muet joué dans le geste.
+   */
   unlock() {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* non pris en charge */ }
+    if (!this.htmlUnlocked && typeof Audio !== 'undefined') {
+      this.htmlUnlocked = true;
+      const a = new Audio(SILENT_WAV);
+      a.setAttribute('playsinline', '');
+      a.play().catch(() => { this.htmlUnlocked = false; });
+    }
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
@@ -45,7 +73,13 @@ export class Sfx {
       const data = this.noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
     }
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+    const ctx = this.ctx;
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    // Un échantillon muet joué dans le geste : débloque la sortie sur les vieux iOS.
+    const src = ctx.createBufferSource();
+    src.buffer = ctx.createBuffer(1, 1, 22050);
+    src.connect(ctx.destination);
+    src.start(0);
   }
 
   setMuted(muted) {
@@ -79,7 +113,11 @@ export class Sfx {
   play(name, x, opts = {}) {
     const ctx = this.ctx;
     const recipe = RECIPES[name];
-    if (!ctx || this.muted || !recipe || ctx.state !== 'running') return;
+    if (!ctx || this.muted || !recipe) return;
+    if (ctx.state !== 'running') {
+      ctx.resume().catch(() => {}); // « interrupted » après un appel, une mise en veille…
+      return;
+    }
     const now = ctx.currentTime;
     const gap = GAP[name] ?? 0.015;
     if (now - (this.last.get(name) ?? -1) < gap || this.voices >= MAX_VOICES) return;

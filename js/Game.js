@@ -89,7 +89,9 @@ export class Game {
     sfx.attach(this.bus);
     sfx.pan = (x) => this.renderer.panOf(x);
     const unlock = () => sfx.unlock();
-    for (const type of ['pointerdown', 'touchend', 'keydown']) document.addEventListener(type, unlock, { passive: true });
+    // iOS ne démarre le son que dans certains gestes (touchend, click) : on les écoute tous.
+    for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(type, unlock, { capture: true, passive: true });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) sfx.ctx?.resume().catch(() => {}); });
     const btn = document.getElementById('btn-sound');
     const show = () => { btn.textContent = sfx.muted ? '🔇' : '🔊'; };
     sfx.setMuted(load(STORAGE.muted, '0') === '1');
